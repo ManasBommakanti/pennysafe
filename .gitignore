@@ -1,0 +1,35 @@
+node_modules/
+venv/
+__pycache__/
+.pytest_cache/
+dist/
+# Settings files hold Plaid secrets: .env.prod (real), .env.local (sandbox), and the older .env.
+# Only the example, which has no values, is committed.
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+.DS_Store
+.claude/
+
+# Local-only helpers: Plaid sandbox test users and the Mac launcher/icons.
+# (backend/scripts/ is different: Docker's demo mode needs it.)
+/sandbox/
+/scripts/
+/docs/ROADMAP.md
+# Notes about your own accounts (troubleshooting logs and the like) stay on this computer.
+/docs/private/
+
+# Your financial data never goes into git.
+database/*.db
+database/*.db-wal
+database/*.db-shm
+database/demo_files/
+*.csv
+*.CSV
+*.ofx
+*.qfx
+
+# Copies saved before each database migration (they hold your data too).
+database/backups/

@@ -1,0 +1,39 @@
+# Fake data only. Your real database and Plaid token key are never mounted here.
+#
+# Plaid sandbox (fake banks):  docker compose -f docker-compose.sandbox.yml up --build
+# Demo data (no Plaid):        FINANCE_MODE=demo docker compose -f docker-compose.sandbox.yml up --build
+#
+# Settings come from .env.local (your Plaid client ID and sandbox secret).
+# Everything lives in a tmpfs and is gone when the container stops.
+# Uses the same ports as the real stack, so stop one before starting the other.
+name: personal-finance-sandbox
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    ports:
+      - "127.0.0.1:5000:5000"
+    env_file:
+      - path: .env.local
+        required: false         # demo mode needs no keys
+    environment:
+      FINANCE_MODE: ${FINANCE_MODE:-sandbox}   # sandbox | demo
+      # A throwaway encryption key for sandbox tokens, separate from your real one.
+      FINANCE_TOKEN_KEY_FILE: /demo/token.key
+    tmpfs:
+      - /demo
+
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "127.0.0.1:5173:5173"
+    environment:
+      API_URL: http://backend:5000
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    depends_on:
+      - backend

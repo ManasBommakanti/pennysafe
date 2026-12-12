@@ -1,0 +1,310 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { api } from '../api';
+import { useAppData } from '../appdata';
+import Icon from '../components/icons';
+import { CategorySelect, Empty, ErrorBox, Loading, Modal, PageHead } from '../components/ui';
+import { dateLabel, money } from '../format';
+import { useApi, useDebounced } from '../hooks';
+import { useTheme } from '../theme';
+
+const FIELDS = [
+  { key: 'imported_payee', label: 'Bank description', type: 'string' },
+  { key: 'payee', label: 'Payee', type: 'string' },
+  { key: 'bank_category', label: "Bank's category", type: 'string' },
+  { key: 'notes', label: 'Notes', type: 'string' },
+  { key: 'outflow', label: 'Amount (money out)', type: 'number' },
+  { key: 'inflow', label: 'Amount (money in)', type: 'number' },
+  { key: 'amount', label: 'Amount (signed)', type: 'number' },
+  { key: 'account', label: 'Account', type: 'account' },
+];
+const OPS = {
+  string: [['contains', 'contains'], ['is', 'is exactly'], ['starts_with', 'starts with'], ['ends_with', 'ends with'],
+    ['matches', 'matches regex'], ['one_of', 'is one of'], ['not_contains', 'does not contain'], ['is_not', 'is not']],
+  number: [['between', 'is between'], ['gt', 'is more than'], ['lt', 'is less than'], ['eq', 'equals'], ['gte', 'is at least'], ['lte', 'is at most']],
+  account: [['is', 'is'], ['is_not', 'is not']],
+};
+const FIELD = Object.fromEntries(FIELDS.map((f) => [f.key, f]));
+const OP_LABEL = Object.fromEntries(Object.values(OPS).flat());
+const ORIGIN = { builtin: ['Built-in', ''], learned: ['Learned', 'green'], user: ['Yours', 'blue'] };
+
+function describeValue(c, accounts) {
+  if (c.field === 'account') return accounts.find((a) => String(a.id) === String(c.value))?.name || `account ${c.value}`;
+  if (c.op === 'between') return `${money(c.value?.[0])} and ${money(c.value?.[1])}`;
+  if (FIELD[c.field]?.type === 'number') return money(c.value);
+  if (Array.isArray(c.value)) return c.value.join(', ');
+  return c.value;
+}
+
+function RuleSentence({ rule, accounts, categoriesById, t }) {
+  return (
+    <div className="rule-text">
+      <span className="muted">If </span>
+      {rule.conditions.map((c, i) => (
+        <span key={i}>
+          {i > 0 && <span className="muted"> and </span>}
+          <b>{FIELD[c.field]?.label.toLowerCase() || c.field}</b> {OP_LABEL[c.op] || c.op} <code>{describeValue(c, accounts)}</code>
+        </span>
+      ))}
+      <span className="muted"> → </span>
+      {rule.actions.map((a, i) => (
+        <span key={i}>
+          {i > 0 && <span className="muted">, </span>}
+          {a.field === 'category' ? (
+            <span className="row" style={{ display: 'inline-flex', gap: 5 }}>set category <i className="dot" style={{ background: t.series(categoriesById[a.value]?.color) }} /><b>{categoriesById[a.value]?.name || 'Uncategorized'}</b></span>
+          ) : a.field === 'payee' ? <>rename to <b>{a.value}</b></> : <>add note <b>{a.value}</b></>}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function blankCondition(field = 'imported_payee', value = '') {
+  const type = FIELD[field].type;
+  return { field, op: type === 'number' ? 'between' : type === 'account' ? 'is' : 'contains', value: type === 'number' ? ['', ''] : value };
+}
+
+function ConditionRow({ c, onChange, onRemove, accounts }) {
+  const type = FIELD[c.field]?.type || 'string';
+  return (
+    <div className="cond-row">
+      <select value={c.field} onChange={(e) => onChange(blankCondition(e.target.value))} aria-label="Field">
+        {FIELDS.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
+      </select>
+      <select value={c.op} onChange={(e) => onChange({ ...c, op: e.target.value, value: e.target.value === 'between' ? ['', ''] : Array.isArray(c.value) ? '' : c.value })} aria-label="Operator">
+        {OPS[type].map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+      </select>
+      {type === 'account' ? (
+        <select value={c.value ?? ''} onChange={(e) => onChange({ ...c, value: Number(e.target.value) })} aria-label="Account">
+          <option value="">Choose…</option>
+          {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+        </select>
+      ) : c.op === 'between' ? (
+        <div className="row">
+          <input inputMode="decimal" placeholder="min" value={c.value?.[0] ?? ''} onChange={(e) => onChange({ ...c, value: [e.target.value, c.value?.[1] ?? ''] })} style={{ width: '50%' }} />
+          <input inputMode="decimal" placeholder="max" value={c.value?.[1] ?? ''} onChange={(e) => onChange({ ...c, value: [c.value?.[0] ?? '', e.target.value] })} style={{ width: '50%' }} />
+        </div>
+      ) : c.op === 'one_of' ? (
+        <input placeholder="comma, separated, values" value={Array.isArray(c.value) ? c.value.join(', ') : c.value}
+          onChange={(e) => onChange({ ...c, value: e.target.value.split(',').map((s) => s.trim()).filter(Boolean) })} />
+      ) : (
+        <input placeholder={type === 'number' ? '0.00' : c.op === 'matches' ? 'e.g. UBER\\s*EATS|DOORDASH' : 'text (not case sensitive)'}
+          inputMode={type === 'number' ? 'decimal' : undefined} value={c.value ?? ''} onChange={(e) => onChange({ ...c, value: e.target.value })} />
+      )}
+      <button className="ghost icon" onClick={onRemove} aria-label="Remove condition"><Icon name="x" /></button>
+    </div>
+  );
+}
+
+function ActionRow({ a, onChange, onRemove }) {
+  return (
+    <div className="cond-row" style={{ gridTemplateColumns: '160px minmax(0,1fr) auto' }}>
+      <select value={a.field} onChange={(e) => onChange({ field: e.target.value, value: '' })} aria-label="Action">
+        <option value="category">Set category</option>
+        <option value="payee">Rename payee to</option>
+        <option value="notes">Add note</option>
+      </select>
+      {a.field === 'category' ? (
+        <CategorySelect value={a.value || null} onChange={(v) => onChange({ ...a, value: v })} placeholder="Choose a category…" />
+      ) : (
+        <input value={a.value} onChange={(e) => onChange({ ...a, value: e.target.value })} placeholder={a.field === 'payee' ? 'Clean name' : 'Note text'} />
+      )}
+      <button className="ghost icon" onClick={onRemove} aria-label="Remove action"><Icon name="x" /></button>
+    </div>
+  );
+}
+
+function clean(conds) {
+  return conds.map((c) => {
+    if (FIELD[c.field]?.type === 'number') {
+      if (c.op === 'between') return { ...c, value: c.value.map((v) => parseFloat(v)) };
+      return { ...c, value: parseFloat(c.value) };
+    }
+    return c;
+  }).filter((c) => {
+    if (c.op === 'between') return c.value.every((v) => !Number.isNaN(v));
+    if (typeof c.value === 'number') return !Number.isNaN(c.value);
+    return Array.isArray(c.value) ? c.value.length : c.value !== '' && c.value !== null && c.value !== undefined;
+  });
+}
+
+export function RuleEditor({ rule, onClose, onSaved }) {
+  const { accounts, pushToast } = useAppData();
+  const t = useTheme();
+  const [stage, setStage] = useState(rule?.stage || 'default');
+  const [conds, setConds] = useState(rule?.conditions?.length ? rule.conditions : [blankCondition()]);
+  const [acts, setActs] = useState(rule?.actions?.length ? rule.actions : [{ field: 'category', value: '' }]);
+  const [preview, setPreview] = useState(null);
+  const [previewErr, setPreviewErr] = useState(null);
+  const cleaned = useMemo(() => clean(conds), [conds]);
+  const debounced = useDebounced(JSON.stringify(cleaned), 350);
+
+  useEffect(() => {
+    const c = JSON.parse(debounced);
+    if (!c.length) { setPreview(null); return; }
+    api.post('/api/rules/preview', { conditions: c }).then((d) => { setPreview(d); setPreviewErr(null); }).catch((e) => setPreviewErr(e.message));
+  }, [debounced]);
+
+  const save = async () => {
+    const actions = acts.filter((a) => a.value !== '' && a.value !== null);
+    if (!cleaned.length) return pushToast({ kind: 'error', text: 'Add at least one complete condition.' });
+    if (!actions.length) return pushToast({ kind: 'error', text: 'Add at least one action.' });
+    try {
+      const body = { stage, conditions: cleaned, actions, enabled: rule?.enabled ?? true };
+      const r = rule?.id ? await api.put(`/api/rules/${rule.id}`, body) : await api.post('/api/rules', body);
+      pushToast({ text: `Rule saved. ${r.changed} transaction${r.changed === 1 ? '' : 's'} updated.` });
+      onSaved();
+    } catch (e) {
+      pushToast({ kind: 'error', text: e.message });
+    }
+  };
+
+  return (
+    <Modal title={rule?.id ? 'Edit rule' : 'New rule'} onClose={onClose} wide
+      footer={<><button onClick={onClose}>Cancel</button><button className="primary" onClick={save}>Save and apply</button></>}>
+      <div className="stack-sm">
+        <h3>When all of these match</h3>
+        {conds.map((c, i) => (
+          <ConditionRow key={i} c={c} accounts={accounts}
+            onChange={(n) => setConds((cs) => cs.map((x, j) => (j === i ? n : x)))}
+            onRemove={() => setConds((cs) => (cs.length > 1 ? cs.filter((_, j) => j !== i) : [blankCondition()]))} />
+        ))}
+        <div><button className="sm" onClick={() => setConds((cs) => [...cs, blankCondition('outflow')])}><Icon name="plus" />Add condition</button></div>
+      </div>
+      <div className="stack-sm">
+        <h3>Then</h3>
+        {acts.map((a, i) => (
+          <ActionRow key={i} a={a} onChange={(n) => setActs((as) => as.map((x, j) => (j === i ? n : x)))}
+            onRemove={() => setActs((as) => (as.length > 1 ? as.filter((_, j) => j !== i) : [{ field: 'category', value: '' }]))} />
+        ))}
+        <div><button className="sm" onClick={() => setActs((as) => [...as, { field: 'payee', value: '' }])}><Icon name="plus" />Add action</button></div>
+      </div>
+      <div className="row wrap small">
+        <label className="row">Run
+          <select value={stage} onChange={(e) => setStage(e.target.value)}>
+            <option value="pre">first (pre), good for renaming payees</option>
+            <option value="default">normally</option>
+            <option value="post">last (post), always wins</option>
+          </select>
+        </label>
+        <span className="muted">Categories you set by hand on a transaction are never overwritten by rules.</span>
+      </div>
+      <div className="card" style={{ background: 'var(--surface-2)', boxShadow: 'none' }}>
+        <div className="card-head" style={{ marginBottom: 6 }}>
+          <h3>Matching transactions</h3>
+          {preview && <span className="sub">{preview.count} match{preview.count === 1 ? '' : 'es'}{preview.count > 200 ? ', showing 200' : ''}</span>}
+        </div>
+        {previewErr && <div className="error-text">{previewErr}</div>}
+        {!preview && !previewErr && <div className="small muted">Fill in a condition to preview.</div>}
+        {preview && preview.items.length > 0 && (
+          <div style={{ maxHeight: 260, overflow: 'auto' }}>
+            <table>
+              <tbody>
+                {preview.items.slice(0, 200).map((x) => (
+                  <tr key={x.id}>
+                    <td className="small secondary nowrap">{dateLabel(x.date)}</td>
+                    <td className="small"><div style={{ fontWeight: 500 }}>{x.payee}</div><div className="muted truncate" style={{ maxWidth: 360 }}>{x.imported_payee}</div></td>
+                    <td className="small"><span className="row"><i className="dot" style={{ background: t.series(x.category_color) }} />{x.category_name || 'Uncategorized'}{x.category_locked ? <span className="badge">set by you</span> : null}</span></td>
+                    <td className="amount small">{money(x.amount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+export default function Rules() {
+  const { accounts, categoriesById, version, dataChanged, pushToast } = useAppData();
+  const t = useTheme();
+  const { data, error, reload } = useApi('/api/rules', null, [version]);
+  const [editing, setEditing] = useState(null);
+  const [q, setQ] = useState('');
+  const [origin, setOrigin] = useState(null);
+  const [params, setParams] = useSearchParams();
+
+  useEffect(() => {
+    const payee = params.get('payee');
+    if (payee) {
+      setEditing({ conditions: [{ field: 'payee', op: 'is', value: payee }], actions: [{ field: 'category', value: '' }] });
+      setParams({}, { replace: true });
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const view = origin || (data && data.some((r) => r.origin !== 'builtin') ? 'mine' : 'all');
+  const rules = useMemo(() => {
+    if (!data) return [];
+    const needle = q.toLowerCase();
+    return data.filter((r) => (view === 'all' ? true : view === 'mine' ? r.origin !== 'builtin' : r.origin === 'builtin'))
+      .filter((r) => !needle || JSON.stringify(r.conditions).toLowerCase().includes(needle) ||
+        r.actions.some((a) => String(a.field === 'category' ? categoriesById[a.value]?.name : a.value).toLowerCase().includes(needle)));
+  }, [data, q, view, categoriesById]);
+
+  const toggle = async (r) => {
+    const res = await api.patch(`/api/rules/${r.id}`, { enabled: !r.enabled });
+    pushToast({ text: `Rule ${r.enabled ? 'disabled' : 'enabled'}. ${res.changed} transactions updated.` });
+    dataChanged();
+  };
+  const remove = async (r) => {
+    if (!window.confirm('Delete this rule? Transactions it categorized will be re-evaluated.')) return;
+    const res = await api.del(`/api/rules/${r.id}`);
+    pushToast({ text: `Rule deleted. ${res.changed} transactions updated.` });
+    dataChanged();
+  };
+  const runAll = async () => {
+    const res = await api.post('/api/rules/run');
+    pushToast({ text: `Rules re-applied. ${res.changed} transactions changed.` });
+    dataChanged();
+  };
+
+  const counts = data ? { mine: data.filter((r) => r.origin !== 'builtin').length, builtin: data.filter((r) => r.origin === 'builtin').length } : {};
+
+  return (
+    <div className="stack">
+      <PageHead title="Rules" sub="Rules fix messy bank descriptions and categories automatically, on every import.">
+        <button onClick={runAll}><Icon name="refresh" />Re-run all rules</button>
+        <button className="primary" onClick={() => setEditing({})}><Icon name="plus" />New rule</button>
+      </PageHead>
+      <div className="banner info">
+        <Icon name="info" width={16} height={16} />
+        <span>
+          Rules run from the top of this list to the bottom, and the last matching rule wins. Built-in rules run first, then yours,
+          so yours always override them. When you change a category on the Transactions page, the app offers to remember it as a learned rule.
+        </span>
+      </div>
+      {error && <ErrorBox error={error} />}
+      <div className="card">
+        <div className="row wrap" style={{ marginBottom: 6 }}>
+          <div className="seg">
+            <button className={view === 'mine' ? 'on' : ''} onClick={() => setOrigin('mine')}>Yours & learned ({counts.mine ?? 0})</button>
+            <button className={view === 'builtin' ? 'on' : ''} onClick={() => setOrigin('builtin')}>Built-in ({counts.builtin ?? 0})</button>
+            <button className={view === 'all' ? 'on' : ''} onClick={() => setOrigin('all')}>All</button>
+          </div>
+          <input style={{ flex: '1 1 220px', maxWidth: 320 }} placeholder="Search rules" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search rules" />
+        </div>
+        {!data ? <Loading /> : rules.length === 0 ? (
+          <Empty title={view === 'mine' ? 'No rules of your own yet' : 'No rules match'}
+            action={<button className="primary" onClick={() => setEditing({})}><Icon name="plus" />New rule</button>}>
+            {view === 'mine' ? 'Recategorize a transaction and accept the "Create rule" prompt, or write one here.' : null}
+          </Empty>
+        ) : rules.map((r) => (
+          <div key={r.id} className="rule-row" style={{ opacity: r.enabled ? 1 : 0.5 }}>
+            <span className="small muted num" style={{ width: 28, paddingTop: 2 }}>{r.run_order !== null && r.run_order !== undefined ? `#${r.run_order + 1}` : '—'}</span>
+            <RuleSentence rule={r} accounts={accounts} categoriesById={categoriesById} t={t} />
+            <div className="row" style={{ flex: 'none' }}>
+              {r.stage !== 'default' && <span className="badge amber">{r.stage === 'pre' ? 'Runs first' : 'Runs last'}</span>}
+              <span className={`badge ${ORIGIN[r.origin][1]}`}>{ORIGIN[r.origin][0]}</span>
+              <input type="checkbox" checked={!!r.enabled} onChange={() => toggle(r)} title={r.enabled ? 'Enabled' : 'Disabled'} aria-label="Enabled" />
+              <button className="ghost icon" onClick={() => setEditing(r)} aria-label="Edit rule"><Icon name="edit" /></button>
+              <button className="ghost icon" onClick={() => remove(r)} aria-label="Delete rule"><Icon name="trash" /></button>
+            </div>
+          </div>
+        ))}
+      </div>
+      {editing && <RuleEditor rule={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); dataChanged(); }} />}
+    </div>
+  );
+}

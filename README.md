@@ -1,0 +1,244 @@
+# Personal Finance Dashboard
+
+A private budgeting and investing dashboard that runs entirely on your own computer. It uses React for the frontend, Flask (Python) for the backend, and SQLite for storage.
+
+Your data stays on your machine. The only outside service it talks to is Plaid, and only if you choose to connect your banks through it. Without Plaid, everything works from files you download from your banks.
+
+## What it does
+
+- **Dashboard.** Spending, income, savings and net worth for any period, with a running spending chart against the previous period, plain-language highlights, top and most-frequent merchants, upcoming bills, and 12-month trends, including a monthly savings rate that counts 401(k) payroll contributions. In **Monthly spending by group**, click a group in the legend to hide it; the bars rescale to the rest, and the chart remembers your choice.
+- **Transactions.** Search, filter and bulk-edit. Change a category and the app offers to remember it as a rule for that payee. You can also rename messy payees, split one purchase across categories, and exclude rows from reports.
+- **Spending.** Breakdown by category and group against the previous period, with a 12-month trend and the merchants behind each category.
+- **Merchants.** Where you spend most often and most money: visits, visits per month, average purchase and total.
+- **People.** Zelle, Venmo, Apple Cash and Cash App payments grouped by person. Decide what money to and from each person means; for example, a roommate's share of rent can lower your rent spending instead of counting as income.
+- **Budgets.** Monthly targets per category, with a "where you should be today" pace marker and one-click budgets from your 3- or 6-month averages.
+- **Investments.** Brokerage, IRA and 401(k) accounts together, or one at a time with the account filter: portfolio value, unrealized gains, dividends, allocation by fund (one circle per fund, sized by value, each fund in its own color), holdings combined across accounts with cost basis, and IRA and 401(k) contributions against the year's IRS limits.
+- **Retirement.** Your IRA, 401(k) and HSA accounts counted together (tick any other account to add it), split by tax treatment, with this year's contributions against the IRS limits. Adjustable calculators project your balance by age in today's or future dollars, with a band for better and worse returns. They also show the savings target by the withdrawal-rate rule, how long the money lasts after taxes and Social Security, the yearly savings needed to make it last, and the earliest age you could retire. Inputs start from your accounts and last 12 months of spending and are saved as you change them.
+- **Recurring.** Subscriptions, bills and paychecks detected from regular, similar-sized payments, with yearly cost and next expected date. The **Calendar** view lays them out by day (paid, expected or late) with a balance line from today forward for the accounts you pick; the line counts bills and paychecks only, not card payments or everyday spending.
+- **Rules.** A rules engine you can see and edit, with a live preview of the transactions each rule matches.
+- **Categories.** Rename, regroup or merge categories. Groups drive the dashboard's group chart and colors.
+- **Accounts & Import.** Import bank files, connect banks through Plaid, add manual accounts, and track net worth over time. **Liquid net worth** counts only the accounts you can reach today: by default everything except retirement accounts, HSAs and CDs, and the **Liquid** checkbox on each account changes that. A **Data health** check shows each account's last activity and flags balances that don't add up to their transactions (likely missing ones), possible duplicates, and accounts that have gone quiet, with a quiet Dashboard banner only when something needs a look.
+
+## Prerequisites
+
+**To run the app, pick one:**
+
+- **Locally:** [Python](https://www.python.org/downloads/) 3.11 or newer (with `venv` and `pip`) and [Node.js](https://nodejs.org/) 20 or newer (with `npm`).
+- **With Docker:** [Docker Desktop](https://www.docker.com/products/docker-desktop/), or another Docker setup with Compose v2.24 or newer, such as [Colima](https://github.com/abiosoft/colima).
+
+**Also needed:**
+
+- [Git](https://git-scm.com/), to download the code.
+- A modern web browser.
+
+**Optional:**
+
+- A [Plaid](https://dashboard.plaid.com/signup) account on the free **Trial** plan, for automatic bank sync. The Trial plan is available to developers in the US and Canada. Without Plaid, you import files downloaded from your banks.
+- A password manager, to back up the key that protects your Plaid connections (see [Privacy and security](#privacy-and-security)).
+- Full-disk encryption (FileVault on a Mac, BitLocker on Windows, LUKS on Linux), since your financial data is stored on your computer.
+
+The app was developed and tested on macOS.
+
+## Getting started
+
+### Run it locally
+
+```bash
+# Backend, in one terminal
+cd backend
+python3 -m venv venv && source venv/bin/activate
+pip install -r requirements-dev.txt
+python app.py                      # http://127.0.0.1:5000, creates database/finance.db
+
+# Frontend, in a second terminal
+cd frontend
+npm install
+npm run dev                        # open http://127.0.0.1:5173
+```
+
+### Or run it with Docker
+
+There are two Compose files, so fake data and real data can't get mixed up:
+
+| File | For | Settings file | Database |
+|---|---|---|---|
+| `docker-compose.yml` | your real accounts | `.env.prod` | `./database/finance.db` |
+| `docker-compose.sandbox.yml` | Plaid's sandbox or demo data | `.env.local` | in memory, gone when the container stops |
+
+```bash
+docker compose up --build          # your data is kept in ./database/finance.db
+```
+
+This needs Docker Compose v2.24 or newer, for example Docker Desktop, or `brew install colima docker-compose && colima start`. Open <http://127.0.0.1:5173>.
+
+The sandbox file never mounts `./database` or your Plaid token key, so it can't read or change your real data. The real stack always uses Plaid production and refuses to start without its database folder mounted. Both use ports 5000 and 5173, so stop one (`docker compose down`, or add `-f docker-compose.sandbox.yml`) before starting the other.
+
+### Try it with fake data first
+
+```bash
+FINANCE_MODE=demo docker compose -f docker-compose.sandbox.yml up --build   # throwaway demo data, reseeded on every start
+```
+
+Or without Docker:
+
+```bash
+cd backend
+python scripts/seed_demo.py                       # writes database/demo.db and database/demo_files/*.csv
+FINANCE_DB=../database/demo.db python app.py      # serve the demo database instead of your own
+```
+
+Demo mode never touches your real database. The generated files in `database/demo_files/` use real bank export formats, so you can also practice importing them.
+
+### Settings
+
+Settings live in two files at the project root, both ignored by git and Docker builds. Copy `.env.example` to each and keep only what that file needs; every setting is optional.
+
+- **`.env.prod`**: your production Plaid keys. Used by `docker-compose.yml` and by `python app.py`.
+- **`.env.local`**: your Plaid client ID and sandbox secret, with `PLAID_ENV=sandbox`. Used by `docker-compose.sandbox.yml`, and locally with `FINANCE_ENV_FILE=.env.local python app.py`.
+
+Only one file is loaded at a time, so sandbox and production keys never mix. A single `.env` from older versions still works when there's no `.env.prod`. Keep both files at `chmod 600`.
+
+| Setting | What it does |
+|---|---|
+| `PLAID_CLIENT_ID`, `PLAID_SECRET` | Your Plaid keys, for automatic bank sync |
+| `PLAID_ENV` | `production` (default; real banks on the free Trial plan) or `sandbox` (fake banks) |
+| `PLAID_SANDBOX_SECRET` | Plaid's sandbox secret, used when `PLAID_ENV=sandbox` |
+| `FINANCE_DB` | Where the database lives. Defaults to `database/finance.db` |
+
+## Bringing in your data
+
+You can import files, connect banks through Plaid, or both. The app recognizes the same transaction from either source and skips duplicates.
+
+### Importing files
+
+Go to **Accounts & Import** and drop in a file. These formats are recognized automatically:
+
+| Source | Files |
+|---|---|
+| Chase | Checking and credit card CSV |
+| Capital One | Checking and credit card CSV |
+| American Express | CSV. Charges are positive in Amex files; the app flips them |
+| Bank of America | Checking and credit card CSV |
+| Wells Fargo | CSV |
+| Any bank | OFX or QFX (Quicken/Money) files |
+| Fidelity | Positions CSV (Positions → Download) and activity history CSV (Activity & Orders → History → Download) |
+
+For any other CSV, map the columns once (date, description, amount or debit/credit). Re-importing overlapping dates is safe, and every import can be undone.
+
+### Connecting banks with Plaid (optional)
+
+Plaid's **Trial plan** is free and uses real bank data, for up to 10 bank logins.
+
+1. Sign up at <https://dashboard.plaid.com/signup> and apply for the **Trial** plan.
+2. Copy your client ID and **production** secret from Developers → Keys into `.env.prod`.
+3. Restart the backend, then go to **Accounts & Import**:
+   - **Connect a bank** for checking, savings and credit cards. Many banks have you sign in on their own website.
+   - **Connect investments** for brokerage and retirement accounts, so holdings and investment activity come through.
+
+Good to know:
+
+- **Each new login permanently uses one of the 10 Trial slots**, even if you disconnect it later. The app refuses to link a bank that's already connected; use **Reconnect** for that bank instead.
+- **Accounts you already imported from files are matched automatically** by account type and last four digits, so linking doesn't duplicate their history.
+- **Some banks ask you to re-approve access** periodically, often once a year. When a sync reports it, click **Reconnect**.
+- **Investment history varies by institution.** Plaid passes along whatever your brokerage shares, which is sometimes only recent activity. Import your brokerage's activity history once to fill in the past; Plaid keeps it current from then on.
+
+### How syncing works
+
+- **Twice a day, automatically.** While the app is running, it syncs every connection at 7 AM and 7 PM in your timezone. If you start the app after a missed time, it syncs within a minute. Nothing syncs while the app is closed.
+- **Fresh data from your banks.** Before every sync (Sync all, one bank's **Sync** button, or the schedule), the app asks the bank for new data, waits up to 5 minutes for the answers, then saves them. Without this step, Plaid only hands over its last saved copy, which can be most of a day old. The refresh is free on the Trial plan and charged per call on paid Plaid plans.
+- **Sync all** on **Accounts & Import** runs the same process on demand.
+- **You can see it happening.** A spinner in the sidebar shows a sync in progress on any page. **Accounts & Import** shows each bank's status (asking the bank, saving, up to date or an error), and every page refreshes when the sync finishes.
+- **Settings.** The automatic schedule can be turned off on **Accounts & Import**.
+
+### Testing with Plaid's sandbox
+
+Plaid's sandbox has fake banks, so you can try the Plaid flow without real accounts. Put your client ID and the sandbox secret (Plaid Dashboard → Developers → Keys) in `.env.local`, as shown in `.env.example`, then either:
+
+- **With Docker:** `docker compose -f docker-compose.sandbox.yml up --build` starts with an empty in-memory database in sandbox mode and its own throwaway encryption key. Everything is gone when the container stops.
+- **Locally:** `FINANCE_ENV_FILE=.env.local python app.py`, with `FINANCE_DB=database/sandbox.db` in `.env.local`, keeps sandbox data in its own database between runs. Sandbox tokens are encrypted with your regular key at `~/.config/personal-finance/token.key`.
+
+In the app, choose **First Platypus Bank** and sign in with `user_good` / `pass_good`. For richer test data, `python backend/scripts/make_sandbox_users.py` writes two custom test users with invented transactions and investments into `sandbox/`. Create a user in Plaid Dashboard → Sandbox → Users, paste one of the files as its configuration, then sign in to First Platypus Bank with that username and any password.
+
+## How categorization works
+
+Banks' own categories are often wrong, so every transaction goes through this pipeline:
+
+1. **Clean the payee.** `SQ *BLUE BOTTLE COFFEE 1234 OAKLAND CA` becomes `Blue Bottle Coffee`. Processor prefixes, store numbers, phone numbers and trailing city/state are removed, and well-known brands are recognized.
+2. **Start from the bank's category**, translated to this app's categories.
+3. **Run rules.** About 40 built-in rules run first, then yours. Broad rules run before specific ones, so the most specific match wins. Rules can match the raw bank description, cleaned payee, amount (money in or out), account or bank category. They can set the category, rename the payee or add a note.
+4. **Your manual choices win.** A category you set by hand is locked, and rules never overwrite it. Choose "Let rules decide" to unlock it.
+
+When you recategorize or rename a transaction, the app offers to save a rule (for example, "payee is Blue Bottle Coffee → Coffee Shops") and applies it to past and future transactions.
+
+Credit card payments and moves between your own accounts are **transfers**, so they never count as spending or income.
+
+## How investments work
+
+- **Holdings are snapshots.** Each positions import or Plaid sync replaces an account's current holdings. Past daily values aren't available from brokerages or Plaid.
+- **Investment activity is separate from spending.** Buys, sells, dividends and contributions have their own table and never appear in budgets. Money-market sweeps are recognized and hidden.
+- **Transfers to your brokerage** count as saving, not spending.
+- **Contribution limits.** IRA contributions are counted from activity. "Prior year" contributions count toward last year. 401(k) activity usually includes your employer's match, so use **Enter yours** on the Investments page to type your own year-to-date total from a pay stub.
+
+## Privacy and security
+
+The app is built to run only on your own computer, with outbound HTTPS calls to Plaid and nothing else.
+
+- **Local only.** The API listens on `127.0.0.1` only (Docker publishes it there too) and has no login, so never expose it to a network. It refuses requests that don't come from a local address, accepts cross-origin requests only from its own frontend, and requires the app's `X-Requested-With` header on every change, so websites open in your browser can't read or change your data.
+- **Sandbox and real data are kept apart.** Fake data runs from its own Compose file with its own settings file, an in-memory database and a throwaway encryption key; it never mounts your database folder or your real key.
+- **Plaid connections are encrypted** with a key stored outside the database, at `~/.config/personal-finance/token.key` (readable only by you). The key is created the first time you link a bank. **Back it up to your password manager:** without it, every bank has to be linked again, and each new link uses one of your 10 Trial slots. To keep the key elsewhere, set `FINANCE_TOKEN_KEY` (the key itself) or `FINANCE_TOKEN_KEY_FILE` (a path).
+- **Secrets stay out of code.** Plaid keys live only in `.env.prod` and `.env.local`, which git and Docker builds ignore. Keep them at `chmod 600`.
+- **Your data stays out of git.** Databases, migration backups, bank exports (CSV, OFX, QFX) and settings files are all ignored.
+- **Data at rest.** Database files are readable only by you, and deleted rows are wiped from disk. Transactions themselves aren't encrypted by the app, so turn on full-disk encryption (FileVault on a Mac) and encrypt your backups. CSV exports are plain text; delete them when you're done.
+- **Plaid identifiers never reach the browser.** The API leaves out Plaid account, connection and transaction IDs from its responses.
+- **Disconnecting a bank** revokes its access at Plaid and deletes the connection locally. The app warns you if Plaid didn't confirm.
+- **Defensive input handling.** Dates are validated, spreadsheet formulas can't sneak into CSV exports, rule patterns have a time limit so a bad one can't freeze the app, and malformed values get a clear error instead of a crash.
+- **Debug mode**, which can run code from the browser, is off unless you start the backend with `FLASK_DEBUG=1`.
+- **Dependencies are pinned.** Check them now and then with `npm audit` in `frontend/` and `pip-audit -r backend/requirements.txt`.
+- **Backups.** **Export all to CSV**, in the sidebar, saves every transaction with your categories.
+
+## Project layout
+
+```
+backend/
+  app.py                  Flask app setup
+  config.py               settings from .env
+  db.py                   database connection, schema setup
+  migrations.py           runs versioned migrations from database/migrations/
+  security.py             localhost-only checks, Plaid token encryption
+  routes/                 REST endpoints (transactions, rules, categories, accounts, imports, plaid, reports, investments, people, retirement)
+  services/
+    normalize.py          payee cleaning
+    defaults.py           default categories, built-in rules, bank category mappings
+    rules.py              rules engine (conditions, actions, ranking)
+    pipeline.py           payee and category pipeline shared by every source
+    importers.py          bank CSV, OFX/QFX and generic CSV parsers
+    investment_import.py  Fidelity positions and activity parsers, IRS limits
+    ingest.py             duplicate-safe inserts, balance snapshots
+    plaid_client.py       Plaid API client (transactions and investments)
+    auto_sync.py          refresh-then-sync, twice-daily schedule, progress tracking
+    investments.py        holdings, investment activity, portfolio reporting
+    retirement.py         retirement accounts, tax buckets, saved plan inputs
+    analytics.py          dashboard, budgets, recurring detection, net worth
+  scripts/                demo data and Plaid sandbox test-user generators (invented data only)
+  tests/                  pytest suite
+database/schema.sql       SQLite schema, version 1 (your database files are git-ignored)
+database/migrations/      schema changes since then (V002 and up), applied in order at startup
+frontend/                 React 18, Vite and Recharts
+  src/retirement.js       retirement calculators (tested with `npm test`)
+```
+
+Run the tests with `cd backend && venv/bin/python -m pytest`, and the calculator tests with `cd frontend && npm test`.
+
+### Database migrations
+
+`database/schema.sql` is version 1: one file that creates a complete database. Schema changes since then are numbered files in `database/migrations/`, named like Flyway's and starting at `V002`: `V002__add_notes.sql`, or a `.py` file with a `migrate(conn)` function for changes to data. At startup the backend applies any it hasn't run yet, in order, each in its own transaction, so a failed migration leaves the database as it was. SQLite's `PRAGMA user_version` records which version a database is on. Before migrating a database that already has data, the backend saves a copy to `database/backups/`, which git ignores. Delete old copies once you're happy with the upgrade.
+
+To change the schema, add the next numbered file. Don't edit one that has already been released.
+
+## Disclaimer
+
+This software is provided **as is**, without warranty of any kind. You use it at your own risk.
+
+You are responsible for securing your own computer, accounts, API keys, databases and backups. The author is **not responsible** for any loss, theft, exposure or misuse of your financial data or credentials, including through an attacker compromising your computer, network, accounts or this software, or through bugs in this software or in third-party services such as Plaid or your banks.
+
+This app is not financial, tax or legal advice. Check important numbers, such as balances and contribution limits, against your bank, brokerage or a professional.

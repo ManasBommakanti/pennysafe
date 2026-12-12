@@ -1,0 +1,36 @@
+# Your real data:  docker compose up --build
+# Settings come from .env.prod (production Plaid keys). For fake data or Plaid's
+# sandbox, use docker-compose.sandbox.yml instead; it can't see your real database.
+name: personal-finance
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    ports:
+      - "127.0.0.1:5000:5000"   # localhost only: this API has no login
+    env_file:
+      - path: .env.prod
+        required: false         # without Plaid keys the app still works with file imports
+    environment:
+      # Set here so neither .env.prod nor your shell can switch this stack to fake data.
+      FINANCE_MODE: real
+      PLAID_ENV: production
+    volumes:
+      - ./database:/app/database   # your real finance.db lives here
+      # The key that encrypts Plaid tokens, shared with local runs (see backend/security.py).
+      - ${HOME}/.config/personal-finance:/root/.config/personal-finance
+
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "127.0.0.1:5173:5173"
+    environment:
+      API_URL: http://backend:5000
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    depends_on:
+      - backend
