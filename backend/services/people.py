@@ -52,6 +52,9 @@ def list_people(conn, start, end):
         "unsorted_total": round(sum(r["amount"] for r in all_rows if r["category_id"] == unsorted_id), 2),
         "sent_total": round(-sum(r["amount"] for d in people.values() for r in d["sent"]), 2),
         "unsorted_category_id": unsorted_id,
+        # Every payment in the period, for the stats on the People page (filtered by category in the browser).
+        "payments": [{"date": r["date"], "amount": r["amount"], "payee": r["payee"], "category_id": r["category_id"]}
+                     for d in people.values() for r in d["received"] + d["sent"]],
     }
 
 

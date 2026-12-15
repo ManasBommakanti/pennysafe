@@ -78,6 +78,21 @@ def delete_rule(rid):
     return jsonify({"deleted": rid, "changed": recategorize_all(conn)})
 
 
+@bp.post("/api/rules/bulk-delete")
+def bulk_delete_rules():
+    """Delete several rules at once, then re-sort transactions a single time."""
+    ids = (request.get_json(force=True) or {}).get("ids")
+    if not isinstance(ids, list) or not ids or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
+        return bad_request("ids must be a non-empty list of rule ids")
+    if len(ids) > 5000:
+        return bad_request("too many rules at once")
+    conn = get_db()
+    marks = ",".join("?" * len(ids))
+    deleted = conn.execute(f"DELETE FROM rules WHERE id IN ({marks})", ids).rowcount
+    conn.commit()
+    return jsonify({"deleted": deleted, "changed": recategorize_all(conn) if deleted else 0})
+
+
 @bp.post("/api/rules/preview")
 def preview_rule():
     """Show which transactions a rule's conditions would match (before saving)."""

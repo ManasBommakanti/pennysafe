@@ -224,6 +224,8 @@ export default function Rules() {
   const [editing, setEditing] = useState(null);
   const [q, setQ] = useState('');
   const [origin, setOrigin] = useState(null);
+  const [selected, setSelected] = useState(() => new Set());
+  const [deleting, setDeleting] = useState(false);
   const [params, setParams] = useSearchParams();
 
   useEffect(() => {
@@ -253,6 +255,33 @@ export default function Rules() {
     const res = await api.del(`/api/rules/${r.id}`);
     pushToast({ text: `Rule deleted. ${res.changed} transactions updated.` });
     dataChanged();
+  };
+  // Selection only counts rules you can see: changing the filter or search drops the hidden ones from it.
+  const shown = new Set(rules.map((r) => r.id));
+  const picked = [...selected].filter((id) => shown.has(id));
+  const allPicked = rules.length > 0 && picked.length === rules.length;
+  const pick = (id) => {
+    const next = new Set(selected);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    setSelected(next);
+  };
+  const pickAll = () => setSelected(allPicked ? new Set() : new Set(rules.map((r) => r.id)));
+  const removePicked = async () => {
+    const builtin = rules.filter((r) => picked.includes(r.id) && r.origin === 'builtin').length;
+    const msg = `Delete ${picked.length} rule${picked.length === 1 ? '' : 's'}? Transactions they categorized will be re-evaluated.`
+      + (builtin ? ` ${builtin} ${builtin === 1 ? 'is a built-in rule' : 'are built-in rules'}, which won't come back on their own; to stop one without losing it, untick it instead.` : '');
+    if (!window.confirm(msg)) return;
+    setDeleting(true);
+    try {
+      const res = await api.post('/api/rules/bulk-delete', { ids: picked });
+      pushToast({ text: `${res.deleted} rule${res.deleted === 1 ? '' : 's'} deleted. ${res.changed} transaction${res.changed === 1 ? '' : 's'} updated.` });
+      setSelected(new Set());
+      dataChanged();
+    } catch (e) {
+      pushToast({ kind: 'error', text: e.message });
+    } finally {
+      setDeleting(false);
+    }
   };
   const runAll = async () => {
     const res = await api.post('/api/rules/run');
@@ -285,13 +314,28 @@ export default function Rules() {
           </div>
           <input style={{ flex: '1 1 220px', maxWidth: 320 }} placeholder="Search rules" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search rules" />
         </div>
+        {data && rules.length > 0 && (
+          <div className="row rule-bulk">
+            <label className="row small" style={{ gap: 6 }}>
+              <input type="checkbox" checked={allPicked} ref={(el) => el && (el.indeterminate = picked.length > 0 && !allPicked)} onChange={pickAll} />
+              {picked.length ? `${picked.length} selected` : `Select all ${rules.length} shown`}
+            </label>
+            {picked.length > 0 && (
+              <>
+                <button className="sm danger" onClick={removePicked} disabled={deleting}><Icon name="trash" />{deleting ? 'Deleting…' : `Delete ${picked.length}`}</button>
+                <button className="sm ghost" onClick={() => setSelected(new Set())}>Clear</button>
+              </>
+            )}
+          </div>
+        )}
         {!data ? <Loading /> : rules.length === 0 ? (
           <Empty title={view === 'mine' ? 'No rules of your own yet' : 'No rules match'}
             action={<button className="primary" onClick={() => setEditing({})}><Icon name="plus" />New rule</button>}>
             {view === 'mine' ? 'Recategorize a transaction and accept the "Create rule" prompt, or write one here.' : null}
           </Empty>
         ) : rules.map((r) => (
-          <div key={r.id} className="rule-row" style={{ opacity: r.enabled ? 1 : 0.5 }}>
+          <div key={r.id} className={`rule-row ${r.enabled ? '' : 'off'} ${selected.has(r.id) ? 'picked' : ''}`}>
+            <input type="checkbox" className="rule-pick" checked={selected.has(r.id)} onChange={() => pick(r.id)} aria-label="Select rule" />
             <span className="small muted num" style={{ width: 28, paddingTop: 2 }}>{r.run_order !== null && r.run_order !== undefined ? `#${r.run_order + 1}` : '—'}</span>
             <RuleSentence rule={r} accounts={accounts} categoriesById={categoriesById} t={t} />
             <div className="row" style={{ flex: 'none' }}>

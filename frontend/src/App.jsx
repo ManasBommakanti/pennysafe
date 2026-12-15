@@ -14,23 +14,34 @@ import People from './pages/People';
 import Recurring from './pages/Recurring';
 import Retirement from './pages/Retirement';
 import Rules from './pages/Rules';
-import Spending from './pages/Spending';
+import Spending, { Income } from './pages/Spending';
 import Transactions from './pages/Transactions';
 import { setThemePreference } from './theme';
 
+// Sidebar sections, in the order people tend to use them: look at the overview, understand where money goes,
+// plan ahead, and now and then set things up.
 const NAV = [
-  { to: '/', label: 'Dashboard', icon: 'dashboard', end: true },
-  { to: '/transactions', label: 'Transactions', icon: 'list' },
-  { to: '/spending', label: 'Spending', icon: 'pie' },
-  { to: '/merchants', label: 'Merchants', icon: 'store' },
-  { to: '/people', label: 'People', icon: 'people' },
-  { to: '/budgets', label: 'Budgets', icon: 'target' },
-  { to: '/investments', label: 'Investments', icon: 'trend' },
-  { to: '/retirement', label: 'Retirement', icon: 'sunset' },
-  { to: '/recurring', label: 'Recurring', icon: 'repeat' },
-  { to: '/rules', label: 'Rules', icon: 'wand' },
-  { to: '/categories', label: 'Categories', icon: 'tag' },
-  { to: '/accounts', label: 'Accounts & Import', icon: 'bank' },
+  { label: 'Overview', items: [
+    { to: '/', label: 'Dashboard', icon: 'dashboard', end: true },
+    { to: '/transactions', label: 'Transactions', icon: 'list' },
+  ] },
+  { label: 'Money', items: [
+    { to: '/spending', label: 'Spending', icon: 'pie' },
+    { to: '/income', label: 'Income', icon: 'up' },
+    { to: '/investments', label: 'Investments', icon: 'trend' },
+    { to: '/merchants', label: 'Merchants', icon: 'store' },
+    { to: '/people', label: 'People', icon: 'people' },
+  ] },
+  { label: 'Planning', items: [
+    { to: '/budgets', label: 'Budgets', icon: 'target' },
+    { to: '/recurring', label: 'Recurring', icon: 'repeat' },
+    { to: '/retirement', label: 'Retirement', icon: 'sunset' },
+  ] },
+  { label: 'Setup', items: [
+    { to: '/accounts', label: 'Accounts & Import', icon: 'bank' },
+    { to: '/rules', label: 'Rules', icon: 'wand' },
+    { to: '/categories', label: 'Categories', icon: 'tag' },
+  ] },
 ];
 
 function ThemeToggle() {
@@ -59,11 +70,16 @@ export default function App() {
           <span>Finances</span>
         </div>
         <nav className="nav">
-          {NAV.map((n) => (
-            <NavLink key={n.to} to={n.to} end={n.end} title={n.label}>
-              <Icon name={n.icon} />
-              <span className="label">{n.label}</span>
-            </NavLink>
+          {NAV.map((section) => (
+            <div key={section.label} className="nav-section" role="group" aria-labelledby={`nav-${section.label}`}>
+              <div className="nav-heading" id={`nav-${section.label}`}>{section.label}</div>
+              {section.items.map((n) => (
+                <NavLink key={n.to} to={n.to} end={n.end} title={n.label}>
+                  <Icon name={n.icon} />
+                  <span className="label">{n.label}</span>
+                </NavLink>
+              ))}
+            </div>
           ))}
         </nav>
         <div className="sidebar-foot">
@@ -78,6 +94,7 @@ export default function App() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/transactions" element={<Transactions />} />
           <Route path="/spending" element={<Spending />} />
+          <Route path="/income" element={<Income />} />
           <Route path="/merchants" element={<Merchants />} />
           <Route path="/people" element={<People />} />
           <Route path="/budgets" element={<Budgets />} />

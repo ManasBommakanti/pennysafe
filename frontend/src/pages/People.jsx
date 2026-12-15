@@ -1,11 +1,14 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { useAppData } from '../appdata';
+import CategoryFilter, { useExcluded } from '../components/CategoryFilter';
 import { Empty, ErrorBox, Loading, PageHead, PeriodPicker } from '../components/ui';
-import { dateLabel, money } from '../format';
+import { dateLabel, money, money0, monthLabel } from '../format';
 import { useApi } from '../hooks';
 import { usePeriod } from '../period';
+import { catKey, monthsInPeriod, peopleStats } from '../stats';
+import { useTheme } from '../theme';
 
 // Money from people isn't income or a refund until you say so; these are the choices.
 function ChoiceSelect({ direction, value, onChange, categories, unsortedId, disabled }) {
@@ -59,6 +62,75 @@ function Side({ person, direction, data, categories, onChoose, busy }) {
   );
 }
 
+/** Totals, monthly averages and biggest payments for money sent or received, overall and per person. */
+function PeopleStats({ data, start, end }) {
+  const { categoriesById } = useAppData();
+  const t = useTheme();
+  const [direction, setDirection] = useState('sent');
+  const [excluded, setExcluded] = useExcluded('people.statsExcluded');
+  const months = monthsInPeriod(start, end);
+
+  const options = useMemo(() => {
+    const keys = new Set(data.payments.filter((p) => (direction === 'sent' ? p.amount < 0 : p.amount > 0)).map((p) => catKey(p.category_id)));
+    return [...keys].map((k) => {
+      const c = k === 'none' ? null : categoriesById[k];
+      const name = c && c.id === data.unsorted_category_id ? 'Not counted yet' : c ? c.name : 'Uncategorized';
+      return { key: k, name, group: c ? c.group_name : 'Other', color: c?.color };
+    }).sort((a, b) => a.name.localeCompare(b.name));
+  }, [data, direction, categoriesById]);
+  const s = useMemo(() => peopleStats(data.payments, { direction, excluded, months }), [data, direction, excluded, months]);
+  const o = s.overall;
+  const verb = direction === 'sent' ? 'sent' : 'received';
+
+  return (
+    <div className="card">
+      <div className="card-head">
+        <h2>Stats</h2>
+        <span className="sub">Over {months} month{months === 1 ? '' : 's'} in this period</span>
+        <div className="row" style={{ gap: 8, marginLeft: 'auto' }}>
+          <div className="seg" role="group" aria-label="Money sent or received">
+            <button className={direction === 'sent' ? 'on' : ''} onClick={() => setDirection('sent')}>Sent</button>
+            <button className={direction === 'received' ? 'on' : ''} onClick={() => setDirection('received')}>Received</button>
+          </div>
+          <CategoryFilter options={options} excluded={excluded} onChange={setExcluded} t={t} />
+        </div>
+      </div>
+      {o.count === 0 ? <div className="small muted">No money {verb} in this period{options.some((x) => excluded.has(x.key)) ? ' for the categories you included' : ''}.</div> : (
+        <>
+          <div className="stat-row">
+            <div><div className="stat-label">Total {verb}</div><div className="stat-value">{money0(o.total)}</div><div className="small muted">{o.count} payment{o.count === 1 ? '' : 's'}</div></div>
+            <div><div className="stat-label">Average per month</div><div className="stat-value">{money0(o.perMonth)}</div><div className="small muted">active in {o.activeMonths} of {months}</div></div>
+            <div><div className="stat-label">Biggest month</div><div className="stat-value">{money0(o.topMonth.total)}</div><div className="small muted">{monthLabel(o.topMonth.month, true)}</div></div>
+            <div><div className="stat-label">Largest payment</div><div className="stat-value">{money0(o.largest.amount)}</div><div className="small muted truncate" title={o.largest.payee}>{o.largest.payee} · {dateLabel(o.largest.date)}</div></div>
+            <div><div className="stat-label">Average payment</div><div className="stat-value">{money0(o.average)}</div></div>
+          </div>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Person or app</th><th className="amount">Payments</th><th className="amount">Total</th><th className="amount">Per month</th>
+                  <th className="amount">Biggest month</th><th className="amount">Largest payment</th><th className="amount">Share</th></tr>
+              </thead>
+              <tbody>
+                {s.people.map((p) => (
+                  <tr key={p.payee}>
+                    <td>{p.payee}</td>
+                    <td className="amount">{p.count}</td>
+                    <td className="amount">{money(p.total)}</td>
+                    <td className="amount">{money(p.perMonth)}</td>
+                    <td className="amount">{money(p.topMonth.total)} <span className="small muted">{monthLabel(p.topMonth.month)}</span></td>
+                    <td className="amount">{money(p.largest.amount)}</td>
+                    <td className="amount muted">{Math.round((p.total / (o.total || 1)) * 100)}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 export default function People() {
   const { start, end } = usePeriod();
   const { categories, version, dataChanged, pushToast } = useAppData();
@@ -102,6 +174,7 @@ export default function People() {
               <div className="small secondary">Counted as spending unless you choose otherwise</div>
             </div>
           </div>
+          <PeopleStats data={data} start={start} end={end} />
           <div className="card">
             <div className="card-head">
               <h2>By person</h2>

@@ -68,13 +68,16 @@ def totals(conn, start, end):
     }
 
 
-def by_category(conn, start, end):
+def by_category(conn, start, end, kind="expense"):
+    """Totals per category of one kind, with the previous period's. Spending is positive (net of refunds);
+    so is income (net of any money taken back, such as a reversed deposit)."""
+    sign = "-" if kind == "expense" else ""
     q = (f"SELECT t.category_id, COALESCE(c.name, 'Uncategorized') AS name, COALESCE(c.group_name, 'Other') AS group_name, "
-         f"c.color, c.budget, -SUM(t.amount) AS amount, COUNT(*) AS count "
-         f"{BASE} AND {KIND}='expense' AND t.date BETWEEN ? AND ? GROUP BY t.category_id")
-    cur = {r["category_id"]: dict(r) for r in conn.execute(q, (start, end))}
+         f"c.color, c.budget, {sign}SUM(t.amount) AS amount, COUNT(*) AS count "
+         f"{BASE} AND {KIND}=? AND t.date BETWEEN ? AND ? GROUP BY t.category_id")
+    cur = {r["category_id"]: dict(r) for r in conn.execute(q, (kind, start, end))}
     ps, pe = previous_period(start, end)
-    prev = {r["category_id"]: r["amount"] for r in conn.execute(q, (ps, pe))}
+    prev = {r["category_id"]: r["amount"] for r in conn.execute(q, (kind, ps, pe))}
     out = []
     for cid, r in cur.items():
         r["amount"] = round(r["amount"], 2)
@@ -126,6 +129,26 @@ def monthly(conn, end, months=12):
             "income_sources": {k: round(v, 2) for k, v in m["sources"].items() if round(v, 2)},
         })
     return out
+
+
+def monthly_by_category(conn, months=12, today=None, kind="expense"):
+    """Spending (or income) per category for each of the last `months` full months (this month is left out,
+    since it's unfinished). Same definition as everywhere else: rows of that kind, net of refunds. The page
+    adds these up in the browser, so including or leaving out a category answers instantly."""
+    sign = "-" if kind == "expense" else ""
+    today = today or date.today()
+    ms = month_range(add_months(month_start(today), -1), months)
+    start, end = ms[0].isoformat(), (month_start(today) - timedelta(days=1)).isoformat()
+    rows = conn.execute(
+        f"SELECT substr(t.date,1,7) AS month, t.category_id AS cid, {sign}SUM(t.amount) AS amount "
+        f"{BASE} AND {KIND}=? AND t.date BETWEEN ? AND ? GROUP BY month, cid",
+        (kind, start, end),
+    ).fetchall()
+    by_month = {m.strftime("%Y-%m"): {} for m in ms}
+    for r in rows:
+        if r["month"] in by_month and round(r["amount"], 2):
+            by_month[r["month"]]["none" if r["cid"] is None else str(r["cid"])] = round(r["amount"], 2)
+    return {"start": start, "end": end, "months": [{"month": k, "by_category": v} for k, v in by_month.items()]}
 
 
 PAYROLL_SUBTYPES = ("401k", "roth_401k")
@@ -355,6 +378,28 @@ def summary(conn, start, end):
         "budget_total": conn.execute(
             "SELECT COALESCE(SUM(budget),0) FROM categories WHERE kind='expense' AND hidden=0 AND budget > 0").fetchone()[0],
         "upcoming": [r for r in recurring(conn) if r["active"]][:6],
+    }
+
+
+def _income_detail(conn, cond, p, start, end):
+    ms = month_range(month_start(date.fromisoformat(end)), 12)
+    rows = dict(conn.execute(
+        f"SELECT substr(t.date,1,7), SUM(t.amount) {BASE} AND {cond} AND t.date BETWEEN ? AND ? GROUP BY 1",
+        (*p, ms[0].isoformat(), end)).fetchall())
+    trend = [{"month": m.strftime("%Y-%m"), "amount": round(rows.get(m.strftime("%Y-%m"), 0) or 0, 2)} for m in ms]
+    sources = [{"payee": r["payee"], "count": r["count"], "total": round(r["total"], 2)} for r in conn.execute(
+        f"SELECT t.payee, COUNT(CASE WHEN t.amount > 0 THEN 1 END) AS count, SUM(t.amount) AS total "
+        f"{BASE} AND {cond} AND t.date BETWEEN ? AND ? GROUP BY t.payee ORDER BY total DESC LIMIT 15", (*p, start, end))]
+    return {"trend": trend, "merchants": sources}
+
+
+def income_summary(conn, start, end):
+    """The Income page: income per category for the period, against the previous period."""
+    ps, pe = previous_period(start, end)
+    return {
+        "period": {"start": start, "end": end, "prev_start": ps, "prev_end": pe},
+        "total": totals(conn, start, end)["income"], "prev_total": totals(conn, ps, pe)["income"],
+        "categories": by_category(conn, start, end, kind="income"),
     }
 
 
@@ -631,9 +676,13 @@ def balance_on(conn, acct, d):
 
 
 def category_detail(conn, category_id, start, end):
-    """Monthly trend and merchant breakdown for one category (None = uncategorized)."""
+    """Monthly trend and merchant breakdown for one category (None = uncategorized).
+    For an income category the amounts are money in, and the "merchants" are who paid you."""
     cond = "t.category_id IS NULL" if category_id is None else "t.category_id = ?"
     p = () if category_id is None else (category_id,)
+    kind = None if category_id is None else conn.execute("SELECT kind FROM categories WHERE id=?", p).fetchone()
+    if kind and kind["kind"] == "income":
+        return _income_detail(conn, cond, p, start, end)
     end_d = date.fromisoformat(end)
     ms = month_range(month_start(end_d), 12)
     rows = dict(conn.execute(

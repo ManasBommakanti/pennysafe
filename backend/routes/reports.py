@@ -33,6 +33,32 @@ def summary():
     return jsonify(analytics.summary(get_db(), start, end))
 
 
+def _monthly(kind):
+    months = request.args.get("months", "12")
+    if not months.isdigit() or not 2 <= int(months) <= 36:
+        return bad_request("months must be a whole number from 2 to 36")
+    return jsonify(analytics.monthly_by_category(get_db(), int(months), kind=kind))
+
+
+@bp.get("/api/spending/monthly")
+def spending_monthly():
+    return _monthly("expense")
+
+
+@bp.get("/api/income/monthly")
+def income_monthly():
+    return _monthly("income")
+
+
+@bp.get("/api/income")
+def income():
+    try:
+        start, end = period_args(request.args)
+    except ValueError as e:
+        return bad_request(f"Invalid date range: {e}")
+    return jsonify(analytics.income_summary(get_db(), start, end))
+
+
 @bp.get("/api/merchants")
 def merchants():
     start, end = period_args(request.args)
