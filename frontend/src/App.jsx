@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
+import { NavLink, Navigate, Route, Routes, matchPath, useLocation } from 'react-router-dom';
 import { useAppData } from './appdata';
 import Icon from './components/icons';
 import { SyncIndicator } from './components/SyncStatus';
@@ -46,6 +46,59 @@ const NAV = [
   ] },
 ];
 
+// Sections fold away so the sidebar fits without scrolling. Your choice is remembered; Setup starts folded
+// since it's used now and then. The section holding the current page always stays open.
+const FOLDED_KEY = 'nav-folded';
+const DEFAULT_FOLDED = ['Setup'];
+
+function useFolded() {
+  const [folded, setFolded] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(FOLDED_KEY));
+      return Array.isArray(saved) ? saved : DEFAULT_FOLDED;
+    } catch { return DEFAULT_FOLDED; }
+  });
+  const toggle = (label) => setFolded((f) => {
+    const next = f.includes(label) ? f.filter((x) => x !== label) : [...f, label];
+    try { localStorage.setItem(FOLDED_KEY, JSON.stringify(next)); } catch { /* private mode: not remembered */ }
+    return next;
+  });
+  return [folded, toggle];
+}
+
+function Nav() {
+  const [folded, toggle] = useFolded();
+  const { pathname } = useLocation();
+  const holdsCurrent = (section) => section.items.some((n) => matchPath({ path: n.to, end: !!n.end }, pathname));
+  return (
+    <nav className="nav">
+      {NAV.map((section) => {
+        const current = holdsCurrent(section);
+        const open = current || !folded.includes(section.label);
+        const id = `nav-${section.label}`;
+        return (
+          <div key={section.label} className={`nav-section ${open ? '' : 'folded'}`} role="group" aria-labelledby={id}>
+            <button type="button" className="nav-heading" id={id} aria-expanded={open} disabled={current}
+              title={current ? 'Holds the page you are on' : open ? `Fold ${section.label}` : `Show ${section.label}`}
+              onClick={() => toggle(section.label)}>
+              <span>{section.label}</span>
+              {!current && <Icon name="chevron" className="nav-chevron" />}
+            </button>
+            <div className="nav-items">
+              {section.items.map((n) => (
+                <NavLink key={n.to} to={n.to} end={n.end} title={n.label}>
+                  <Icon name={n.icon} />
+                  <span className="label">{n.label}</span>
+                </NavLink>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </nav>
+  );
+}
+
 function ThemeToggle() {
   const [pref, setPref] = useState(() => {
     try { return localStorage.getItem('theme') || 'system'; } catch { return 'system'; }
@@ -71,19 +124,7 @@ export default function App() {
           </div>
           <span>Finances</span>
         </div>
-        <nav className="nav">
-          {NAV.map((section) => (
-            <div key={section.label} className="nav-section" role="group" aria-labelledby={`nav-${section.label}`}>
-              <div className="nav-heading" id={`nav-${section.label}`}>{section.label}</div>
-              {section.items.map((n) => (
-                <NavLink key={n.to} to={n.to} end={n.end} title={n.label}>
-                  <Icon name={n.icon} />
-                  <span className="label">{n.label}</span>
-                </NavLink>
-              ))}
-            </div>
-          ))}
-        </nav>
+        <Nav />
         <div className="sidebar-foot">
           <SyncIndicator />
           {meta && <div className="small muted">{meta.transaction_count.toLocaleString()} transactions</div>}
