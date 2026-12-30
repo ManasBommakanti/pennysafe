@@ -17,9 +17,8 @@ backend/.env.*
 # (backend/scripts/ is different: Docker's demo mode needs it.)
 /sandbox/
 /scripts/
-/docs/ROADMAP.md
-# Notes about your own accounts (troubleshooting logs and the like) stay on this computer.
-/docs/private/
+# Your own notes (roadmap, account troubleshooting logs and the like) stay on this computer.
+/docs/
 
 # Your financial data never goes into git.
 database/*.db

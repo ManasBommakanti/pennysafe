@@ -22,7 +22,6 @@ def settings_file():
 
 ENV_FILE = settings_file()
 load_dotenv(ENV_FILE)  # never overrides variables already set in the environment
-load_dotenv(BACKEND_DIR / ".env", override=True)
 
 # A relative FINANCE_DB (e.g. database/sandbox.db) is relative to the repo root, wherever the app is started from.
 DB_PATH = ROOT_DIR / os.environ.get("FINANCE_DB", "database/finance.db")
