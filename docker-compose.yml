@@ -1,7 +1,7 @@
 # Your real data:  docker compose up --build
 # Settings come from .env.prod (production Plaid keys). For fake data or Plaid's
 # sandbox, use docker-compose.sandbox.yml instead; it can't see your real database.
-name: personal-finance
+name: pennysafe
 
 services:
   backend:

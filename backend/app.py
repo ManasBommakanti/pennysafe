@@ -1,4 +1,4 @@
-"""Personal finance dashboard API (Flask + SQLite).
+"""Pennysafe API (Flask + SQLite).
 
 Run:  python app.py          (serves on http://127.0.0.1:5000)
 """

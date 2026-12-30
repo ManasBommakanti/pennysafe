@@ -78,7 +78,7 @@ def _post(path, body):
 
 def create_link_token(access_token=None, kind="banking"):
     body = {
-        "client_name": "Personal Finance",
+        "client_name": "Pennysafe",
         "user": {"client_user_id": "local-user"},
         "country_codes": ["US"],
         "language": "en",

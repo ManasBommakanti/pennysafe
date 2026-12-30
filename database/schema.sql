@@ -1,4 +1,4 @@
--- SQLite schema for the personal finance dashboard: schema version 1.
+-- SQLite schema for Pennysafe: schema version 1.
 -- This one file creates a complete database. Later changes go in database/migrations/ as V002__description.sql
 -- and up (see backend/migrations.py).
 

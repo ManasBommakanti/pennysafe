@@ -122,7 +122,7 @@ export default function App() {
           <div className="brand-mark">
             <svg width="16" height="16" viewBox="0 0 32 32"><path d="M6 23l6-7 5 4 9-11" stroke="#fff" strokeWidth="3.5" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </div>
-          <span>Finances</span>
+          <span>Pennysafe</span>
         </div>
         <Nav />
         <div className="sidebar-foot">

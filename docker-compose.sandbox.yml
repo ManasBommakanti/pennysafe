@@ -6,7 +6,7 @@
 # Settings come from .env.local (your Plaid client ID and sandbox secret).
 # Everything lives in a tmpfs and is gone when the container stops.
 # Uses the same ports as the real stack, so stop one before starting the other.
-name: personal-finance-sandbox
+name: pennysafe-sandbox
 
 services:
   backend:

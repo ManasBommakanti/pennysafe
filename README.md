@@ -1,6 +1,6 @@
-# Personal Finance Dashboard
+# Pennysafe
 
-A private budgeting and investing dashboard that runs entirely on your own computer. It uses React for the frontend, Flask (Python) for the backend, and SQLite for storage.
+Pennysafe is a private budgeting and investing dashboard that runs entirely on your own computer. It uses React for the frontend, Flask (Python) for the backend, and SQLite for storage.
 
 Your data stays on your machine. The only outside service it talks to is Plaid, and only if you choose to connect your banks through it. Without Plaid, everything works from files you download from your banks.
 
