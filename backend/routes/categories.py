@@ -67,7 +67,17 @@ def delete_category(cid):
     conn.execute("UPDATE transactions SET category_id=? WHERE category_id=?", (target, cid))
     for r in conn.execute("SELECT id, actions FROM rules").fetchall():
         actions = json.loads(r["actions"])
+        # Split parts move to the new category, or become uncategorized; the split itself stays.
+        split_hit = False
+        for a in actions:
+            if a.get("field") == "split" and isinstance(a.get("value"), list):
+                for part in a["value"]:
+                    if str(part.get("category")) == str(cid):
+                        part["category"] = target
+                        split_hit = True
         hit = [a for a in actions if a.get("field") == "category" and str(a.get("value")) == str(cid)]
+        if split_hit and not hit:
+            conn.execute("UPDATE rules SET actions=? WHERE id=?", (json.dumps(actions), r["id"]))
         if not hit:
             continue
         if target:

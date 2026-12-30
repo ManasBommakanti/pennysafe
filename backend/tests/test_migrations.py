@@ -87,6 +87,8 @@ def test_app_database_is_on_the_latest_version(client):
     import config
     c = _conn(config.DB_PATH)
     assert _version(c) == max([migrations.BASELINE] + [v for v, _, _ in migrations.available()])
+    cols = {r["name"] for r in c.execute("PRAGMA table_info(transactions)")}
+    assert {"tags_locked", "split_locked"} <= cols
     assert "liquid" in {r["name"] for r in c.execute("PRAGMA table_info(accounts)")}
     assert not (config.DB_PATH.parent / "backups").exists()     # brand-new database: nothing to back up
 

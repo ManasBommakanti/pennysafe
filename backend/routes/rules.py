@@ -24,6 +24,22 @@ def list_rules():
     return jsonify(rules)
 
 
+def _check(conn, d):
+    """validate_rule, plus: every tag and split category a rule uses must exist."""
+    err = validate_rule(d)
+    if err:
+        return err
+    wanted = [a["value"] for a in d["actions"] if a.get("field") == "tag"]
+    if len(existing_ids(conn, wanted)) != len(set(int(v) for v in wanted)):
+        return "that tag no longer exists"
+    cats = {int(p["category"]) for a in d["actions"] if a.get("field") == "split" for p in a["value"]
+            if p.get("category") is not None}
+    if cats and conn.execute(f"SELECT COUNT(*) FROM categories WHERE id IN ({','.join('?' * len(cats))})",
+                             list(cats)).fetchone()[0] != len(cats):
+        return "a split part's category no longer exists"
+    return None
+
+
 def _payload(d):
     return {
         "stage": d.get("stage") or "default",
@@ -37,7 +53,7 @@ def _payload(d):
 def create_rule():
     conn = get_db()
     d = _payload(request.get_json(force=True) or {})
-    err = validate_rule(d)
+    err = _check(conn, d)
     if err:
         return bad_request(err)
     cur = conn.execute("INSERT INTO rules (stage, conditions, actions, origin, enabled) VALUES (?,?,?, 'user', ?)",
@@ -51,7 +67,7 @@ def create_rule():
 def update_rule(rid):
     conn = get_db()
     d = _payload(request.get_json(force=True) or {})
-    err = validate_rule(d)
+    err = _check(conn, d)
     if err:
         return bad_request(err)
     conn.execute("UPDATE rules SET stage=?, conditions=?, actions=?, enabled=?, "

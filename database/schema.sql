@@ -60,6 +60,8 @@ CREATE TABLE transactions (
     category_id     INTEGER REFERENCES categories(id) ON DELETE SET NULL,
     category_locked INTEGER NOT NULL DEFAULT 0,   -- 1 = user picked it; rules leave it alone
     payee_locked    INTEGER NOT NULL DEFAULT 0,
+    tags_locked     INTEGER NOT NULL DEFAULT 0,   -- 1 = you set this row's tags by hand; rules leave them alone
+    split_locked    INTEGER NOT NULL DEFAULT 0,   -- 1 = you split it (or removed a split) by hand; rules leave it alone
     notes           TEXT NOT NULL DEFAULT '',
     excluded        INTEGER NOT NULL DEFAULT 0,   -- hide from reports
     pending         INTEGER NOT NULL DEFAULT 0,

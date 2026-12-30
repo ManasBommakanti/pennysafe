@@ -7,6 +7,9 @@ from flask import Blueprint, Response, jsonify, request
 from db import get_db, public
 from routes.util import bad_request
 from services.learn import find_learned
+from services import splits as split_service
+from services import tags as tag_service
+from services.rules import compute_split
 from services.pipeline import Categorizer, recategorize_all
 
 bp = Blueprint("transactions", __name__)
@@ -211,8 +214,16 @@ def create_transaction():
         "INSERT INTO transactions (account_id, date, amount, imported_payee, payee, category_id, category_locked, payee_locked, notes, source) "
         "VALUES (?,?,?,?,?,?,?,1,?, 'manual')",
         (acct, dt, amount, payee, txn["payee"] or payee, txn["category_id"], txn["category_locked"], txn["notes"]))
+    if isinstance(tag_ids, list) and tag_ids:
+        tag_service.set_tags(conn, [cur.lastrowid], tag_ids)
+    elif txn.get("tag_ids"):
+        tag_service.save_rule_tags(conn, cur.lastrowid, txn["tag_ids"], set())
+    parts = compute_split(amount, txn["split"]) if txn.get("split") else None
+    if parts:
+        split_service.write(conn, conn.execute("SELECT * FROM transactions WHERE id=?", (cur.lastrowid,)).fetchone(), parts)
     conn.commit()
-    return jsonify(public(conn.execute(SELECT + " WHERE t.id=?", (cur.lastrowid,)).fetchone())), 201
+    row = public(conn.execute(SELECT + " WHERE t.id=?", (cur.lastrowid,)).fetchone())
+    return jsonify(tag_service.attach(conn, [row])[0]), 201
 
 
 @bp.delete("/api/transactions/<int:tid>")
@@ -238,25 +249,24 @@ def split_transaction(tid):
         return bad_request("Each part needs an amount")
     if abs(total - parent["amount"]) > 0.009:
         return bad_request(f"Parts add up to {total:.2f} but the transaction is {parent['amount']:.2f}")
-    conn.execute("DELETE FROM transactions WHERE parent_id=?", (tid,))
-    for s in splits:
-        cid = int(s["category_id"]) if s.get("category_id") not in (None, "") else None
-        conn.execute(
-            "INSERT INTO transactions (account_id, date, amount, imported_payee, payee, category_id, category_locked, "
-            "payee_locked, notes, source, parent_id, pending) VALUES (?,?,?,?,?,?,1,1,?,'split',?,?)",
-            (parent["account_id"], parent["date"], round(float(s["amount"]), 2), parent["imported_payee"],
-             parent["payee"], cid, s.get("notes") or "", tid, parent["pending"]))
-    conn.execute("UPDATE transactions SET is_split_parent=1 WHERE id=?", (tid,))
+    split_service.write(conn, parent, [
+        (float(s["amount"]), int(s["category_id"]) if s.get("category_id") not in (None, "") else None, s.get("notes"))
+        for s in splits])
+    conn.execute("UPDATE transactions SET split_locked=1 WHERE id=?", (tid,))  # yours now: rules leave it alone
     conn.commit()
     return jsonify({"ok": True})
 
 
 @bp.delete("/api/transactions/<int:tid>/split")
 def unsplit_transaction(tid):
+    """Remove a split. Rules won't split it again, unless ?auto=1, which hands the split back to the rules."""
     conn = get_db()
-    conn.execute("DELETE FROM transactions WHERE parent_id=?", (tid,))
-    conn.execute("UPDATE transactions SET is_split_parent=0 WHERE id=?", (tid,))
+    split_service.remove(conn, tid)
+    auto = request.args.get("auto") == "1"
+    conn.execute("UPDATE transactions SET split_locked=? WHERE id=?", (0 if auto else 1, tid))
     conn.commit()
+    if auto:
+        recategorize_all(conn, "id=?", (tid,))
     return jsonify({"ok": True})
 
 

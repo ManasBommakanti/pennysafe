@@ -14,11 +14,17 @@ Condition fields:
   inflow          amount of money arriving (no match on outflows)
   bank_category   category the bank assigned
   notes
+  date            YYYY-MM-DD; ops eq/is (on), lt (before), gt (after), lte, gte, between (both ends included)
 Operators: is, is_not, contains, not_contains, starts_with, ends_with,
            matches (regex), one_of, eq, gt, gte, lt, lte, between
-Actions:   payee, category (id), notes (only fills empty notes)
+Actions:   payee, category (id), notes (only fills empty notes),
+           tag (id; adds the tag unless you've set the transaction's tags by hand),
+           split (list of parts; see validate_split. The last matching split wins, and a split
+                  you made or removed by hand is left alone)
 """
 import json
+from datetime import date
+
 import regex  # like re, but with a match timeout
 from functools import lru_cache
 
@@ -176,6 +182,10 @@ def apply_rules(txn, ranked_rules):
                 txn["payee"] = v
             elif f == "notes" and not txn.get("notes") and v:
                 txn["notes"] = v
+            elif f == "tag" and not txn.get("tags_locked") and v not in (None, ""):
+                txn.setdefault("tag_ids", set()).add(int(v))
+            elif f == "split" and not txn.get("split_locked"):
+                txn["split"] = v
     return matched
 
 
@@ -188,6 +198,78 @@ def load_rules(conn):
         d["actions"] = json.loads(d["actions"])
         out.append(d)
     return out
+
+
+MAX_SPLIT_PARTS = 20
+
+
+def _number(v):
+    if isinstance(v, bool):
+        return None
+    try:
+        n = float(v)
+    except (TypeError, ValueError):
+        return None
+    return n if n == n and abs(n) != float("inf") else None
+
+
+def validate_split(parts):
+    """A split is 2-20 parts: {category: id or null, notes?: text, and percent or amount or neither}.
+    Exactly one part has neither: it gets the rest, so the parts always add up to the transaction.
+    Returns an error string or None."""
+    if not isinstance(parts, list) or not 2 <= len(parts) <= MAX_SPLIT_PARTS:
+        return f"a split needs 2 to {MAX_SPLIT_PARTS} parts"
+    rest, percent = 0, 0.0
+    for part in parts:
+        if not isinstance(part, dict):
+            return "each split part needs a category"
+        cat = part.get("category")
+        if cat is not None and (isinstance(cat, bool) or not str(cat).isdigit()):
+            return "each split part needs a category"
+        if not isinstance(part.get("notes", ""), str) or len(part.get("notes", "")) > 200:
+            return "a split part's note must be text under 200 characters"
+        has_p, has_a = part.get("percent") not in (None, ""), part.get("amount") not in (None, "")
+        if has_p and has_a:
+            return "a split part takes a percent or an amount, not both"
+        if has_p:
+            n = _number(part["percent"])
+            if n is None or not 0 < n < 100:
+                return "a split percent must be between 0 and 100"
+            percent += n
+        elif has_a:
+            n = _number(part["amount"])
+            if n is None or n <= 0:
+                return "a split amount must be more than 0"
+        else:
+            rest += 1
+    if rest != 1:
+        return "exactly one split part gets the rest"
+    if percent >= 100:
+        return "split percents must add up to less than 100, leaving something for the rest"
+    return None
+
+
+def compute_split(amount, parts):
+    """[(signed amount, category id or None, notes)] for a transaction of this amount, in the parts' order.
+    None when the split doesn't fit (fixed amounts leave nothing for the rest), so the rule skips it."""
+    total = round(abs(amount or 0) * 100)
+    if not total or validate_split(parts):
+        return None
+    sign = -1 if amount < 0 else 1
+    cents = []
+    for part in parts:
+        if part.get("percent") not in (None, ""):
+            cents.append(round(total * float(part["percent"]) / 100))
+        elif part.get("amount") not in (None, ""):
+            cents.append(round(float(part["amount"]) * 100))
+        else:
+            cents.append(None)
+    rest = total - sum(c for c in cents if c is not None)
+    cents = [rest if c is None else c for c in cents]
+    if any(c <= 0 for c in cents):
+        return None
+    return [(sign * c / 100, int(p["category"]) if p.get("category") is not None else None, p.get("notes") or "")
+            for c, p in zip(cents, parts)]
 
 
 def validate_rule(data):
@@ -215,6 +297,14 @@ def validate_rule(data):
         if c.get("op") == "matches" and _regex(c.get("value") or "") is None:
             return f"invalid regular expression {c.get('value')!r} (at most {MAX_PATTERN} characters)"
     for a in acts:
-        if a.get("field") not in ("payee", "category", "notes"):
+        if a.get("field") not in ("payee", "category", "notes", "tag", "split"):
             return f"unknown action field {a.get('field')!r}"
+        if a.get("field") == "split":
+            err = validate_split(a.get("value"))
+            if err:
+                return err
+        if a.get("field") == "tag":
+            v = a.get("value")
+            if isinstance(v, bool) or not str(v).isdigit():
+                return "a tag action needs a tag"
     return None

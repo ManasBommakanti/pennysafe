@@ -59,19 +59,26 @@ function SplitModal({ txn, onClose, onSaved }) {
       pushToast({ kind: 'error', text: e.message });
     }
   };
-  const unsplit = async () => {
-    await api.del(`/api/transactions/${txn.id}/split`);
-    onSaved();
+  const unsplit = async (auto = false) => {
+    try {
+      await api.del(`/api/transactions/${txn.id}/split${auto ? '?auto=1' : ''}`);
+      onSaved();
+    } catch (e) {
+      pushToast({ kind: 'error', text: e.message });
+    }
   };
+  const byRule = txn.is_split_parent && !txn.split_locked;
   return (
     <Modal title={`Split ${txn.payee} · ${money(Math.abs(txn.amount))}`} onClose={onClose}
       footer={<>
-        {txn.is_split_parent ? <button className="danger" onClick={unsplit}>Remove split</button> : null}
+        {txn.is_split_parent ? <button className="danger" onClick={() => unsplit()}>Remove split</button> : null}
+        {txn.split_locked ? <button onClick={() => unsplit(true)} title="Remove your split and let rules split it, if any rule does">Let rules decide</button> : null}
         <div className="spacer" />
         <button onClick={onClose}>Cancel</button>
         <button className="primary" disabled={Math.abs(remaining) > 0.009 || parts.length < 2} onClick={save}>Save split</button>
       </>}>
       <p className="secondary">Divide one purchase across categories, for example a Target run that was half groceries and half home goods.</p>
+      {byRule ? <div className="banner info small">A rule split this. If you save changes or remove the split, it's yours: rules won't change it again.</div> : null}
       {parts.map((p, i) => (
         <div key={i} className="row wrap">
           <input style={{ width: 110 }} inputMode="decimal" value={p.amount} onChange={(e) => update(i, { amount: e.target.value })} aria-label="Amount" />
@@ -411,7 +418,9 @@ function TxnRows({ x, t, selected, onToggle, onCategory, onOpen, onSplit, onExcl
         </td>
         <td>
           {x.is_split_parent ? (
-            <button className="chip" onClick={onSplit}><Icon name="split" width={12} height={12} />Split · {x.splits?.length || 0} parts</button>
+            <button className="chip" onClick={onSplit} title={x.split_locked ? 'You split this' : 'Split by a rule'}>
+              <Icon name="split" width={12} height={12} />Split · {x.splits?.length || 0} parts{x.split_locked ? '' : ' · rule'}
+            </button>
           ) : (
             <div className="cat-cell">
               <i className="dot" style={{ background: x.category_id ? t.series(x.category_color) : 'transparent' }} />

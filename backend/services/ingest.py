@@ -11,7 +11,10 @@ import hashlib
 from collections import Counter
 from datetime import date, timedelta
 
+from services import splits
 from services.pipeline import Categorizer
+from services.rules import compute_split
+from services.tags import save_rule_tags
 
 
 def row_hash(account_id, d, amount, description, occurrence):
@@ -74,6 +77,11 @@ def insert_rows(conn, account_id, rows, source, import_id=None):
              txn.get("category_id"), txn["notes"], 1 if r.get("pending") else 0, source, ext, h, import_id),
         )
         claimed.add(cur.lastrowid)
+        if txn["tag_ids"]:
+            save_rule_tags(conn, cur.lastrowid, txn["tag_ids"], set())
+        parts = compute_split(amount, txn["split"]) if txn["split"] else None
+        if parts:
+            splits.write(conn, {**txn, "id": cur.lastrowid, "pending": 1 if r.get("pending") else 0}, parts)
         added += 1
     return added, skipped
 

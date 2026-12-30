@@ -666,11 +666,11 @@ def balance_on(conn, acct, d):
         return snap["balance"]
     if snap["date"] > d:
         delta = conn.execute(
-            "SELECT COALESCE(SUM(amount),0) FROM transactions WHERE account_id=? AND is_split_parent=0 AND parent_id IS NULL "
+            "SELECT COALESCE(SUM(amount),0) FROM transactions WHERE account_id=? AND parent_id IS NULL "
             "AND date > ? AND date <= ?", (acct["id"], d, snap["date"])).fetchone()[0]
         return round(snap["balance"] - delta, 2)
     delta = conn.execute(
-        "SELECT COALESCE(SUM(amount),0) FROM transactions WHERE account_id=? AND is_split_parent=0 AND parent_id IS NULL "
+        "SELECT COALESCE(SUM(amount),0) FROM transactions WHERE account_id=? AND parent_id IS NULL "
         "AND date > ? AND date <= ?", (acct["id"], snap["date"], d)).fetchone()[0]
     return round(snap["balance"] + delta, 2)
 

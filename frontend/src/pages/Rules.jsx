@@ -60,7 +60,12 @@ function RuleSentence({ rule, accounts, categoriesById, t }) {
           {i > 0 && <span className="muted">, </span>}
           {a.field === 'category' ? (
             <span className="row" style={{ display: 'inline-flex', gap: 5 }}>set category <i className="dot" style={{ background: t.series(categoriesById[a.value]?.color) }} /><b>{categoriesById[a.value]?.name || 'Uncategorized'}</b></span>
-          ) : a.field === 'payee' ? <>rename to <b>{a.value}</b></> : <>add note <b>{a.value}</b></>}
+          ) : a.field === 'payee' ? <>rename to <b>{a.value}</b></>
+            : a.field === 'tag' ? <>add tag {tagsById[a.value] ? <TagChip tag={tagsById[a.value]} /> : <b>(deleted tag)</b>}</>
+            : a.field === 'split' ? <>split into {(a.value || []).map((p, j) => (
+              <span key={j}>{j > 0 && ', '}<b>{partShare(p)}</b> {categoriesById[p.category]?.name || 'Uncategorized'}</span>
+            ))}</>
+            : <>add note <b>{a.value}</b></>}
         </span>
       ))}
     </div>
@@ -114,16 +119,80 @@ function ConditionRow({ c, onChange, onRemove, accounts }) {
   );
 }
 
+// A rule's split: every part but the last takes a percent or a fixed amount; the last part gets the rest,
+// so the parts always add up to the transaction.
+const BLANK_SPLIT = [{ category: null, percent: '' }, { category: null }];
+const partMode = (p) => ('percent' in p ? 'percent' : 'amount' in p ? 'amount' : 'rest');
+function partShare(p) {
+  const mode = partMode(p);
+  return mode === 'percent' ? `${p.percent}%` : mode === 'amount' ? money(p.amount) : 'the rest to';
+}
+
+function SplitActionEditor({ parts, onChange }) {
+  const fixed = parts.slice(0, -1);
+  const rest = parts[parts.length - 1] || { category: null };
+  const set = (i, part) => onChange(parts.map((p, j) => (j === i ? part : p)));
+  const setMode = (i, mode) => {
+    const { percent, amount, ...base } = parts[i]; // eslint-disable-line no-unused-vars
+    set(i, { ...base, [mode]: '' });
+  };
+  const pct = fixed.reduce((sum, p) => sum + (partMode(p) === 'percent' ? parseFloat(p.percent) || 0 : 0), 0);
+  return (
+    <div className="stack-sm">
+      {fixed.map((p, i) => (
+        <div key={i} className="split-part">
+          <select value={partMode(p)} onChange={(e) => setMode(i, e.target.value)} aria-label="Share type">
+            <option value="percent">Percent</option>
+            <option value="amount">Fixed amount</option>
+          </select>
+          <input inputMode="decimal" placeholder={partMode(p) === 'percent' ? '%' : '0.00'} value={p[partMode(p)] ?? ''}
+            onChange={(e) => set(i, { ...p, [partMode(p)]: e.target.value })} aria-label={partMode(p) === 'percent' ? 'Percent' : 'Amount'} />
+          <CategorySelect value={p.category} onChange={(v) => set(i, { ...p, category: v })} placeholder="Uncategorized" />
+          <input placeholder="Note (optional)" value={p.notes || ''} onChange={(e) => set(i, { ...p, notes: e.target.value })} aria-label="Note" />
+          <button className="ghost icon" disabled={fixed.length <= 1} onClick={() => onChange(parts.filter((_, j) => j !== i))} aria-label="Remove part"><Icon name="x" /></button>
+        </div>
+      ))}
+      <div className="split-part">
+        <span className="small secondary" style={{ gridColumn: 'span 2' }}>The rest{pct > 0 && pct < 100 ? ` (${Math.round((100 - pct) * 100) / 100}% if no fixed amounts)` : ''}</span>
+        <CategorySelect value={rest.category} onChange={(v) => set(parts.length - 1, { ...rest, category: v })} placeholder="Uncategorized" />
+        <input placeholder="Note (optional)" value={rest.notes || ''} onChange={(e) => set(parts.length - 1, { ...rest, notes: e.target.value })} aria-label="Note for the rest" />
+        <span />
+      </div>
+      <div className="row small">
+        <button className="sm" onClick={() => onChange([...fixed, { category: null, percent: '' }, rest])} disabled={parts.length >= 20}><Icon name="plus" />Add part</button>
+        <span className="muted">If fixed amounts would leave nothing for the rest, the rule skips that transaction.</span>
+      </div>
+    </div>
+  );
+}
+
+// Numbers typed as text become numbers; empty notes are dropped.
+function cleanSplit(parts) {
+  return parts.map((p) => {
+    const out = { category: p.category ?? null };
+    if (p.notes && p.notes.trim()) out.notes = p.notes.trim();
+    if (partMode(p) === 'percent') out.percent = parseFloat(p.percent);
+    if (partMode(p) === 'amount') out.amount = parseFloat(p.amount);
+    return out;
+  });
+}
+
 function ActionRow({ a, onChange, onRemove }) {
   return (
     <div className="cond-row" style={{ gridTemplateColumns: '160px minmax(0,1fr) auto' }}>
-      <select value={a.field} onChange={(e) => onChange({ field: e.target.value, value: '' })} aria-label="Action">
+      <select value={a.field} onChange={(e) => onChange({ field: e.target.value, value: e.target.value === 'split' ? BLANK_SPLIT : '' })} aria-label="Action">
         <option value="category">Set category</option>
         <option value="payee">Rename payee to</option>
         <option value="notes">Add note</option>
+        <option value="tag">Add tag</option>
+        <option value="split">Split into parts</option>
       </select>
       {a.field === 'category' ? (
         <CategorySelect value={a.value || null} onChange={(v) => onChange({ ...a, value: v })} placeholder="Choose a category…" />
+      ) : a.field === 'tag' ? (
+        <TagSelect value={a.value} onChange={(v) => onChange({ ...a, value: v })} allowNew aria-label="Tag" />
+      ) : a.field === 'split' ? (
+        <SplitActionEditor parts={a.value || BLANK_SPLIT} onChange={(v) => onChange({ ...a, value: v })} />
       ) : (
         <input value={a.value} onChange={(e) => onChange({ ...a, value: e.target.value })} placeholder={a.field === 'payee' ? 'Clean name' : 'Note text'} />
       )}
@@ -164,9 +233,12 @@ export function RuleEditor({ rule, onClose, onSaved }) {
   }, [debounced]);
 
   const save = async () => {
-    const actions = acts.filter((a) => a.value !== '' && a.value !== null);
+    const actions = acts.filter((a) => a.value !== '' && a.value !== null)
+      .map((a) => (a.field === 'split' ? { ...a, value: cleanSplit(a.value) } : a));
     if (!cleaned.length) return pushToast({ kind: 'error', text: 'Add at least one complete condition.' });
     if (!actions.length) return pushToast({ kind: 'error', text: 'Add at least one action.' });
+    const blankShare = actions.some((a) => a.field === 'split' && a.value.slice(0, -1).some((p) => Number.isNaN(p.percent ?? p.amount)));
+    if (blankShare) return pushToast({ kind: 'error', text: 'Fill in a percent or amount for each split part (the last one gets the rest).' });
     try {
       const body = { stage, conditions: cleaned, actions, enabled: rule?.enabled ?? true };
       const r = rule?.id ? await api.put(`/api/rules/${rule.id}`, body) : await api.post('/api/rules', body);
