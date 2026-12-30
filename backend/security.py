@@ -2,6 +2,10 @@
 
 1. Host check: reject requests whose Host header isn't a local name. Stops DNS
    rebinding, where a web page re-points its own domain at 127.0.0.1 to read the API.
+   Outside Docker the connection itself must also come from this machine: a Host header
+   is just text another computer can fake, so if the server is ever started on a network
+   address (HOST=0.0.0.0) nobody else on the Wi-Fi can read your data. In Docker the
+   port is published on 127.0.0.1 only (docker-compose.yml), which does the same job.
 2. Write check: every non-GET request must carry X-Requested-With (the frontend
    adds it). Browsers won't send a custom header cross-site without a CORS
    preflight, which only the app's own origins pass, so a page you happen to have
@@ -17,13 +21,17 @@ from cryptography.fernet import Fernet, InvalidToken
 from flask import jsonify, request
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "[::1]"}
-if os.environ.get("FINANCE_IN_DOCKER") == "1":
+IN_DOCKER = os.environ.get("FINANCE_IN_DOCKER") == "1"
+if IN_DOCKER:
     LOCAL_HOSTS.add("backend")  # the docker-compose service name; set by backend/Dockerfile
+LOOPBACK_ADDRS = {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
 WRITE_HEADER = "X-Requested-With"
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 
 def guard_local_requests():
+    if not IN_DOCKER and request.remote_addr not in LOOPBACK_ADDRS:
+        return jsonify({"error": "This API only answers requests from this computer."}), 403
     host = (request.host or "").rsplit(":", 1)[0].lower()
     if host not in LOCAL_HOSTS:
         return jsonify({"error": "This API only answers on localhost."}), 403

@@ -60,8 +60,16 @@ def _post(path, body):
     url = HOSTS.get(config.PLAID_ENV, HOSTS["production"]) + path
     # Keys go in headers so the body can be logged while debugging without exposing the secret.
     headers = {"PLAID-CLIENT-ID": config.PLAID_CLIENT_ID, "PLAID-SECRET": config.PLAID_SECRET}
-    resp = requests.post(url, json=body, headers=headers, timeout=60)
-    data = resp.json()
+    try:
+        resp = requests.post(url, json=body, headers=headers, timeout=60)
+    except requests.RequestException as e:
+        raise PlaidError(f"Couldn't reach Plaid ({type(e).__name__}). Check your internet connection and try again.",
+                         "NETWORK_ERROR") from None
+    try:
+        data = resp.json()
+    except ValueError:  # an outage page or proxy error instead of Plaid's JSON
+        raise PlaidError(f"Plaid sent an unexpected reply (HTTP {resp.status_code}). Try again in a few minutes.",
+                         "BAD_RESPONSE") from None
     if resp.status_code != 200:
         raise PlaidError(data.get("error_message") or data.get("display_message") or "Plaid request failed",
                          data.get("error_code"))

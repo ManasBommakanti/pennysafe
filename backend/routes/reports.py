@@ -87,6 +87,8 @@ def recurring():
 def ignore_recurring():
     conn = get_db()
     payee = (request.get_json(force=True) or {}).get("payee")
+    if not isinstance(payee, str) or not payee.strip():
+        return bad_request("payee is required")
     row = conn.execute("SELECT value FROM settings WHERE key='recurring_ignored'").fetchone()
     ignored = set(json.loads(row["value"])) if row else set()
     ignored.add(payee)

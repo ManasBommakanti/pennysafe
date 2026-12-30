@@ -31,6 +31,14 @@ def test_backend_host_refused_outside_docker(client):
     assert client.get("/api/health", headers={"Host": "localhost:5000"}).status_code == 200
 
 
+def test_other_computers_are_refused_even_with_a_faked_host(client):
+    """Someone on your network can send "Host: localhost", so the connection's own address is checked too."""
+    lan = {"REMOTE_ADDR": "192.168.1.50"}
+    assert client.get("/api/transactions", headers={"Host": "localhost:5000"}, environ_base=lan).status_code == 403
+    assert client.get("/api/health", environ_base={"REMOTE_ADDR": "::1"}).status_code == 200
+    assert client.get("/api/health").status_code == 200  # the test client connects from 127.0.0.1
+
+
 def test_runaway_rule_pattern_does_not_hang():
     rule = {"conditions": [{"field": "imported_payee", "op": "matches", "value": "(a+)+$"}],
             "actions": [{"field": "payee", "value": "x"}]}
@@ -52,3 +60,34 @@ def test_bad_numbers_are_a_400(client):
     for q in ("limit=abc", "offset=x", "account_id=one", "min=lots", "start=13/45/2026"):
         path = "/api/summary?" + q if q.startswith("start") else "/api/transactions?" + q
         assert client.get(path).status_code == 400, q
+
+
+def test_plaid_outages_are_plain_errors(monkeypatch):
+    import pytest
+    import requests
+
+    import config
+    from services import plaid_client
+    monkeypatch.setattr(config, "PLAID_CLIENT_ID", "id")
+    monkeypatch.setattr(config, "PLAID_SECRET", "secret")
+
+    def offline(*a, **k):
+        raise requests.ConnectionError("no route")
+    monkeypatch.setattr(plaid_client.requests, "post", offline)
+    with pytest.raises(plaid_client.PlaidError) as e:
+        plaid_client._post("/item/get", {})
+    assert e.value.code == "NETWORK_ERROR" and "secret" not in str(e.value)
+
+    class Html:
+        status_code = 502
+        def json(self):
+            raise ValueError("not json")
+    monkeypatch.setattr(plaid_client.requests, "post", lambda *a, **k: Html())
+    with pytest.raises(plaid_client.PlaidError) as e:
+        plaid_client._post("/item/get", {})
+    assert e.value.code == "BAD_RESPONSE" and "502" in str(e.value)
+
+
+def test_ignoring_a_recurring_bill_needs_a_payee(client):
+    assert client.post("/api/recurring/ignore", json={}).status_code == 400
+    assert client.post("/api/recurring/ignore", json={"payee": "Example Gym"}).get_json() == {"ignored": ["Example Gym"]}

@@ -79,18 +79,19 @@ def test_renamed_payee_continues_the_bill(client):
     checking = client.post("/api/accounts", json={"name": "Test Checking", "type": "checking", "balance": 500.0}).get_json()["id"]
     cats = {c["name"]: c["id"] for c in client.get("/api/categories").get_json() if c["kind"] == "expense"}
     rent_cat, other_cat = list(cats.values())[:2]
+    # Dates count back from today, not from the 1st: a bill last paid early last month has stopped being
+    # "active" by the end of this month, which made this test fail on the last days of every month.
     today = date.today()
-    this = today.replace(day=1)
+    last_month = today - timedelta(days=20)                          # the newest payment, under the new name
 
     def pay(d, payee, amt, cat):
         client.post("/api/transactions", json={"account_id": checking, "date": d.isoformat(), "amount": amt, "payee": payee, "category_id": cat})
 
-    for i in range(2, 7):  # five months under the old name, ending two months ago
-        m = add_months(this, -i)
-        pay(m.replace(day=2), "Sample Towers Rent", -1200.0, rent_cat)
-        pay(m.replace(day=5), "Acme Gym", -40.0, rent_cat)        # same category, different amount
-        pay(m.replace(day=7), "Acme Storage", -1200.0, rent_cat)  # same amount, paid alongside: a separate bill
-    last_month = add_months(this, -1).replace(day=2)
+    for i in range(1, 6):  # five months under the old name before that
+        m = last_month - timedelta(days=30 * i)
+        pay(m, "Sample Towers Rent", -1200.0, rent_cat)
+        pay(m + timedelta(days=3), "Acme Gym", -40.0, rent_cat)        # same category, different amount
+        pay(m + timedelta(days=5), "Acme Storage", -1200.0, rent_cat)  # same amount, paid alongside: a separate bill
     pay(last_month, "Sample Towers", -1200.0, rent_cat)              # the new name
     pay(last_month, "Acme Bistro", -1200.0, other_cat)              # same amount, other category
 
