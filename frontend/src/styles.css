@@ -415,6 +415,13 @@ button.drp-day.start:hover, button.drp-day.end:hover { background: var(--accent-
 .ret-input i { font-style: normal; color: var(--muted); font-size: 12px; }
 .ret-input:has(input[aria-invalid='true']) { border-color: var(--bad); }
 .ret-start .ret-field { width: 160px; }
+.ret-check { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.ret-sum { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ret-sum th { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); text-align: left; padding: 0 0 6px; border-bottom: 1px solid var(--border); }
+.ret-sum td { padding: 5px 0; border-bottom: 1px solid var(--border); }
+.ret-sum th.amount, .ret-sum td.amount { text-align: right; font-variant-numeric: tabular-nums; }
+.ret-sum tr:last-child td { border-bottom: 0; }
+.ret-sum tr.total td { font-weight: 600; }
 tr.muted td { color: var(--muted); }
 
 /* Category include/exclude filter (Spending and People stats) */

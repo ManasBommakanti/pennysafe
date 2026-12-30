@@ -37,7 +37,7 @@ const NAV = [
   { label: 'Planning', items: [
     { to: '/budgets', label: 'Budgets', icon: 'target' },
     { to: '/recurring', label: 'Recurring', icon: 'repeat' },
-    { to: '/retirement', label: 'Retirement', icon: 'sunset' },
+    { to: '/retirement', label: 'Coast FIRE', icon: 'sunset' },
   ] },
   { label: 'Setup', items: [
     { to: '/accounts', label: 'Accounts & Import', icon: 'bank' },
