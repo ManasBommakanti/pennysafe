@@ -203,10 +203,10 @@ def create_transaction():
         return bad_request("account_id, date and amount are required")
     payee = (d.get("payee") or "").strip()
     cid = d.get("category_id")
-    txn = {"account_id": acct, "amount": amount, "imported_payee": payee, "notes": d.get("notes") or "",
+    txn = {"account_id": acct, "date": dt, "amount": amount, "imported_payee": payee, "notes": d.get("notes") or "",
            "category_locked": 1 if cid else 0, "payee_locked": 1, "payee": payee, "category_id": int(cid) if cid else None}
-    if not cid:
-        Categorizer(conn).run(txn, payee)
+    Categorizer(conn).run(txn, payee)  # a category you picked is locked, so rules only add tags (and fill notes)
+    tag_ids = d.get("tag_ids")
     cur = conn.execute(
         "INSERT INTO transactions (account_id, date, amount, imported_payee, payee, category_id, category_locked, payee_locked, notes, source) "
         "VALUES (?,?,?,?,?,?,?,1,?, 'manual')",

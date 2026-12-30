@@ -18,12 +18,14 @@ const FIELDS = [
   { key: 'inflow', label: 'Amount (money in)', type: 'number' },
   { key: 'amount', label: 'Amount (signed)', type: 'number' },
   { key: 'account', label: 'Account', type: 'account' },
+  { key: 'date', label: 'Date', type: 'date' },
 ];
 const OPS = {
   string: [['contains', 'contains'], ['is', 'is exactly'], ['starts_with', 'starts with'], ['ends_with', 'ends with'],
     ['matches', 'matches regex'], ['one_of', 'is one of'], ['not_contains', 'does not contain'], ['is_not', 'is not']],
   number: [['between', 'is between'], ['gt', 'is more than'], ['lt', 'is less than'], ['eq', 'equals'], ['gte', 'is at least'], ['lte', 'is at most']],
   account: [['is', 'is'], ['is_not', 'is not']],
+  date: [['between', 'is between'], ['gte', 'is on or after'], ['lte', 'is on or before'], ['eq', 'is on']],
 };
 const FIELD = Object.fromEntries(FIELDS.map((f) => [f.key, f]));
 const OP_LABEL = Object.fromEntries(Object.values(OPS).flat());
@@ -31,6 +33,10 @@ const ORIGIN = { builtin: ['Built-in', ''], learned: ['Learned', 'green'], user:
 
 function describeValue(c, accounts) {
   if (c.field === 'account') return accounts.find((a) => String(a.id) === String(c.value))?.name || `account ${c.value}`;
+  if (FIELD[c.field]?.type === 'date') {
+    const d = (v) => dateLabel(v, { year: true });
+    return c.op === 'between' ? `${d(c.value?.[0])} and ${d(c.value?.[1])}` : d(c.value);
+  }
   if (c.op === 'between') return `${money(c.value?.[0])} and ${money(c.value?.[1])}`;
   if (FIELD[c.field]?.type === 'number') return money(c.value);
   if (Array.isArray(c.value)) return c.value.join(', ');
@@ -63,7 +69,8 @@ function RuleSentence({ rule, accounts, categoriesById, t }) {
 
 function blankCondition(field = 'imported_payee', value = '') {
   const type = FIELD[field].type;
-  return { field, op: type === 'number' ? 'between' : type === 'account' ? 'is' : 'contains', value: type === 'number' ? ['', ''] : value };
+  const range = type === 'number' || type === 'date';
+  return { field, op: range ? 'between' : type === 'account' ? 'is' : 'contains', value: range ? ['', ''] : value };
 }
 
 function ConditionRow({ c, onChange, onRemove, accounts }) {
@@ -76,7 +83,16 @@ function ConditionRow({ c, onChange, onRemove, accounts }) {
       <select value={c.op} onChange={(e) => onChange({ ...c, op: e.target.value, value: e.target.value === 'between' ? ['', ''] : Array.isArray(c.value) ? '' : c.value })} aria-label="Operator">
         {OPS[type].map(([k, l]) => <option key={k} value={k}>{l}</option>)}
       </select>
-      {type === 'account' ? (
+      {type === 'date' ? (
+        c.op === 'between' ? (
+          <div className="row">
+            <input type="date" value={c.value?.[0] ?? ''} onChange={(e) => onChange({ ...c, value: [e.target.value, c.value?.[1] ?? ''] })} style={{ width: '50%' }} aria-label="From" />
+            <input type="date" value={c.value?.[1] ?? ''} onChange={(e) => onChange({ ...c, value: [c.value?.[0] ?? '', e.target.value] })} style={{ width: '50%' }} aria-label="To" />
+          </div>
+        ) : (
+          <input type="date" value={Array.isArray(c.value) ? '' : c.value ?? ''} onChange={(e) => onChange({ ...c, value: e.target.value })} aria-label="Date" />
+        )
+      ) : type === 'account' ? (
         <select value={c.value ?? ''} onChange={(e) => onChange({ ...c, value: Number(e.target.value) })} aria-label="Account">
           <option value="">Choose…</option>
           {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -124,7 +140,7 @@ function clean(conds) {
     }
     return c;
   }).filter((c) => {
-    if (c.op === 'between') return c.value.every((v) => !Number.isNaN(v));
+    if (c.op === 'between') return c.value.every((v) => v !== '' && !Number.isNaN(v));
     if (typeof c.value === 'number') return !Number.isNaN(c.value);
     return Array.isArray(c.value) ? c.value.length : c.value !== '' && c.value !== null && c.value !== undefined;
   });

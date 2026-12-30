@@ -32,6 +32,16 @@ MAX_PATTERN = 2000  # well above the longest built-in rule (~360)
 REGEX_TIMEOUT = 0.05  # seconds per match
 STRING_FIELDS = {"imported_payee", "payee", "bank_category", "notes"}
 NUMBER_FIELDS = {"amount", "outflow", "inflow"}
+DATE_FIELDS = {"date"}
+DATE_OPS = {"eq", "is", "lt", "gt", "lte", "gte", "between"}
+
+
+def _iso(v):
+    """A YYYY-MM-DD string, or None if v isn't one."""
+    try:
+        return date.fromisoformat(str(v)).isoformat() if v not in (None, "") else None
+    except ValueError:
+        return None
 
 
 @lru_cache(maxsize=2048)
@@ -89,6 +99,24 @@ def condition_matches(cond, txn):
         ids = {int(v) for v in ids if v not in (None, "")}
         hit = actual in ids
         return (not hit) if op == "is_not" else hit
+
+    if field in DATE_FIELDS:
+        actual = _iso(actual)
+        if actual is None:
+            return False
+        if op == "between":
+            ends = [_iso(v) for v in value] if isinstance(value, (list, tuple)) and len(value) == 2 else [None]
+            if None in ends:
+                return False
+            lo, hi = sorted(ends)
+            return lo <= actual <= hi
+        v = _iso(value)
+        if v is None:
+            return False
+        return {
+            "eq": actual == v, "is": actual == v,
+            "gt": actual > v, "gte": actual >= v, "lt": actual < v, "lte": actual <= v,
+        }.get(op, False)
 
     if field in NUMBER_FIELDS:
         if actual is None:
@@ -174,8 +202,16 @@ def validate_rule(data):
     for c in conds:
         if c.get("op") not in OP_SCORE:
             return f"unknown operator {c.get('op')!r}"
-        if c.get("field") not in STRING_FIELDS | NUMBER_FIELDS | {"account"}:
+        if c.get("field") not in STRING_FIELDS | NUMBER_FIELDS | DATE_FIELDS | {"account"}:
             return f"unknown field {c.get('field')!r}"
+        if c.get("field") in DATE_FIELDS:
+            if c.get("op") not in DATE_OPS:
+                return f"a date can't use {c.get('op')!r}"
+            v = c.get("value")
+            ends = v if c.get("op") == "between" else [v]
+            if not isinstance(ends, (list, tuple)) or len(ends) != (2 if c.get("op") == "between" else 1) \
+                    or any(_iso(e) is None for e in ends):
+                return "a date condition needs dates like 2026-03-01"
         if c.get("op") == "matches" and _regex(c.get("value") or "") is None:
             return f"invalid regular expression {c.get('value')!r} (at most {MAX_PATTERN} characters)"
     for a in acts:
