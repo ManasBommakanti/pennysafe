@@ -414,6 +414,14 @@ def main():
                          "Rent & Mortgage": 2150, "Utilities": 130, "Internet & Phone": 140,
                          "Entertainment": 60, "Alcohol & Bars": 80}.items():
         conn.execute("UPDATE categories SET budget=? WHERE name=?", (amount, name))
+
+    # A tag so the Tags page has something to show: every travel purchase, tagged by hand.
+    from services.tags import set_tags
+    trips = conn.execute("INSERT INTO tags (name, color) VALUES ('Trips', '#2a78d6')").lastrowid
+    travel = [r[0] for r in conn.execute(
+        "SELECT t.id FROM transactions t JOIN categories c ON c.id = t.category_id WHERE c.group_name = 'Travel'")]
+    set_tags(conn, travel, [trips], mode="add")
+    print(f"  Tags: 'Trips' on {len(travel)} travel transactions")
     conn.commit()
     unc = conn.execute("SELECT COUNT(*) FROM transactions WHERE category_id IS NULL").fetchone()[0]
     total = conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0]

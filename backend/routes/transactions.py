@@ -50,6 +50,10 @@ def _filters(args):
         where.append("COALESCE(c.kind,'expense') = ?"); params.append(args["kind"]); leaf = True
     if args.get("payee"):
         where.append("t.payee = ?"); params.append(args["payee"]); leaf = True
+    if args.get("tag_id") == "none":
+        where.append("NOT EXISTS (SELECT 1 FROM transaction_tags tt WHERE tt.transaction_id IN (t.id, t.parent_id))")
+    elif args.get("tag_id"):
+        where.append(tag_service.tag_filter_sql()); params.append(int(args["tag_id"])); leaf = True
     if args.get("q"):
         q = f"%{args['q']}%"
         where.append("(t.payee LIKE ? OR t.imported_payee LIKE ? OR t.notes LIKE ? OR printf('%.2f', abs(t.amount)) LIKE ?)")
@@ -99,7 +103,7 @@ def list_transactions():
         f"SELECT COUNT(*) n, COALESCE(SUM(CASE WHEN t.amount<0 THEN t.amount END),0) outflow, "
         f"COALESCE(SUM(CASE WHEN t.amount>0 THEN t.amount END),0) inflow "
         f"FROM transactions t LEFT JOIN categories c ON c.id=t.category_id WHERE {where}", params).fetchone()
-    items = _attach_splits(conn, [public(r) for r in rows])
+    items = tag_service.attach(conn, _attach_splits(conn, [public(r) for r in rows]))
     return jsonify({"items": items, "total": agg["n"], "outflow": round(agg["outflow"], 2), "inflow": round(agg["inflow"], 2)})
 
 
@@ -120,6 +124,8 @@ def update_transaction(tid):
     if not txn:
         return bad_request("Transaction not found", 404)
     data = request.get_json(force=True) or {}
+    if "tag_ids" in data and data["tag_ids"] != "auto" and not isinstance(data["tag_ids"], list):
+        return bad_request("tag_ids must be a list of tag ids, or \"auto\"")
     sets, params, suggestion = [], [], None
     if "category_id" in data:
         if data["category_id"] == "auto":
@@ -147,8 +153,14 @@ def update_transaction(tid):
         sets.append("amount=?"); params.append(float(data["amount"]))
     if sets:
         conn.execute(f"UPDATE transactions SET {', '.join(sets)} WHERE id=?", (*params, tid))
+    if "tag_ids" in data:
+        if data["tag_ids"] == "auto":  # hand the tags back to the rules
+            conn.execute("UPDATE transactions SET tags_locked=0 WHERE id=?", (tid,))
+            recategorize_all(conn, "id=?", (tid,))
+        else:
+            tag_service.set_tags(conn, [tid], data["tag_ids"])
     conn.commit()
-    row = public(conn.execute(SELECT + " WHERE t.id=?", (tid,)).fetchone())
+    row = tag_service.attach(conn, _attach_splits(conn, [public(conn.execute(SELECT + " WHERE t.id=?", (tid,)).fetchone())]))[0]
     return jsonify({"transaction": row, "suggestion": suggestion})
 
 
@@ -171,6 +183,10 @@ def bulk_update():
         conn.execute(f"UPDATE transactions SET excluded=? WHERE id IN ({marks})", (1 if data["excluded"] else 0, *ids))
     if data.get("payee"):
         conn.execute(f"UPDATE transactions SET payee=?, payee_locked=1 WHERE id IN ({marks})", (data["payee"], *ids))
+    if data.get("add_tag_ids"):
+        tag_service.set_tags(conn, ids, data["add_tag_ids"], mode="add")
+    if data.get("remove_tag_ids"):
+        tag_service.set_tags(conn, ids, data["remove_tag_ids"], mode="remove")
     if data.get("delete"):
         conn.execute(f"DELETE FROM transactions WHERE id IN ({marks})", ids)
     conn.commit()
@@ -248,14 +264,18 @@ def unsplit_transaction(tid):
 def export_csv():
     conn = get_db()
     rows = conn.execute(SELECT + " WHERE t.is_split_parent=0 ORDER BY t.date DESC").fetchall()
+    # A split part also carries the tags of the purchase it came from.
+    tagged = tag_service.tags_by_txn(conn, [r["id"] for r in rows] + [r["parent_id"] for r in rows if r["parent_id"]])
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(["date", "account", "payee", "imported_payee", "category", "group", "amount", "notes", "excluded"])
+    w.writerow(["date", "account", "payee", "imported_payee", "category", "group", "amount", "notes", "tags", "excluded"])
     def text(v):  # bank descriptions starting with = + - @ would run as spreadsheet formulas
         v = v or ""
         return "'" + v if v[:1] in ("=", "+", "-", "@", "\t", "\r") else v
     for r in rows:
         w.writerow([text(r["date"]), text(r["account_name"]), text(r["payee"]), text(r["imported_payee"]),
-                    text(r["category_name"]), text(r["category_group"]), f"{r['amount']:.2f}", text(r["notes"]), r["excluded"]])
+                    text(r["category_name"]), text(r["category_group"]), f"{r['amount']:.2f}", text(r["notes"]),
+                    text("; ".join(sorted({g["name"] for g in tagged.get(r["id"], []) + tagged.get(r["parent_id"], [])},
+                                          key=str.lower))), r["excluded"]])
     return Response(buf.getvalue(), mimetype="text/csv",
                     headers={"Content-Disposition": "attachment; filename=transactions.csv"})

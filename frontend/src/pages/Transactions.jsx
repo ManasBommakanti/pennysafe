@@ -4,6 +4,7 @@ import { useTransactionEdit } from '../actions';
 import { api } from '../api';
 import { useAppData } from '../appdata';
 import Icon from '../components/icons';
+import { TagChip, TagPicker, TagSelect } from '../components/Tags';
 import { CategorySelect, Empty, ErrorBox, Modal, PageHead } from '../components/ui';
 import { dateLabel, money } from '../format';
 import { useDebounced } from '../hooks';
@@ -22,6 +23,7 @@ function useFilters() {
     category_id: f.category_id || '',
     account_id: f.account_id || '',
     payee: f.payee || '',
+    tag_id: f.tag_id || '',
     direction: f.direction || '',
     sort: f.sort || 'date_desc',
     start: allTime ? '' : f.start || period.start,
@@ -94,10 +96,14 @@ function DetailModal({ txn, onClose, onChanged, onSplit }) {
   const { pushToast } = useAppData();
   const [payee, setPayee] = useState(txn.payee);
   const [notes, setNotes] = useState(txn.notes || '');
+  const startTags = (txn.tags || []).map((g) => g.id);
+  const [tagIds, setTagIds] = useState(startTags);
+  const tagsChanged = [...tagIds].sort().join() !== [...startTags].sort().join();
   const save = async () => {
     const patch = {};
     if (payee.trim() && payee.trim() !== txn.payee) patch.payee = payee.trim();
     if (notes !== (txn.notes || '')) patch.notes = notes;
+    if (tagsChanged) patch.tag_ids = tagIds;
     if (Object.keys(patch).length) await edit(txn, patch);
     onChanged();
     onClose();
@@ -122,6 +128,15 @@ function DetailModal({ txn, onClose, onChanged, onSplit }) {
         <label className="field">Amount<input value={money(txn.amount)} disabled /></label>
       </div>
       <label className="field">Notes<textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
+      <div className="field">
+        <span>Tags</span>
+        <TagPicker value={tagIds} onChange={setTagIds} />
+        <span className="small muted">
+          {txn.tags_locked
+            ? <>You set these tags; rules won't change them. <button className="link" onClick={async () => { await edit(txn, { tag_ids: 'auto' }); onChanged(); onClose(); }}>Let rules decide</button></>
+            : 'Tags here come from rules until you change them.'}
+        </span>
+      </div>
       <div className="card" style={{ background: 'var(--surface-2)', boxShadow: 'none' }}>
         <div className="stack-sm small">
           <div><span className="muted">Bank description: </span><code>{txn.imported_payee || '—'}</code></div>
@@ -142,7 +157,7 @@ function DetailModal({ txn, onClose, onChanged, onSplit }) {
 
 function AddModal({ onClose, onSaved }) {
   const { accounts, pushToast } = useAppData();
-  const [f, setF] = useState({ account_id: accounts[0]?.id || '', date: new Date().toISOString().slice(0, 10), payee: '', amount: '', dir: 'out', category_id: null, notes: '' });
+  const [f, setF] = useState({ account_id: accounts[0]?.id || '', date: new Date().toISOString().slice(0, 10), payee: '', amount: '', dir: 'out', category_id: null, notes: '', tag_ids: [] });
   const save = async () => {
     try {
       const amt = Math.abs(parseFloat(f.amount));
@@ -177,6 +192,7 @@ function AddModal({ onClose, onSaved }) {
         <label className="field">Category<CategorySelect value={f.category_id} onChange={(v) => setF({ ...f, category_id: v })} placeholder="Let rules decide" /></label>
         <label className="field">Notes<input value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></label>
       </div>
+      <div className="field"><span>Tags</span><TagPicker value={f.tag_ids} onChange={(v) => setF({ ...f, tag_ids: v })} /></div>
     </Modal>
   );
 }
@@ -199,9 +215,9 @@ export default function Transactions() {
   useEffect(() => { if (q !== filters.q) setFilters({ q }); }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const params = useMemo(() => ({
-    q: filters.q, category_id: filters.category_id, account_id: filters.account_id, payee: filters.payee,
+    q: filters.q, category_id: filters.category_id, account_id: filters.account_id, payee: filters.payee, tag_id: filters.tag_id,
     direction: filters.direction, sort: filters.sort, start: filters.start, end: filters.end, limit,
-  }), [filters.q, filters.category_id, filters.account_id, filters.payee, filters.direction, filters.sort, filters.start, filters.end, limit]);
+  }), [filters.q, filters.category_id, filters.account_id, filters.payee, filters.tag_id, filters.direction, filters.sort, filters.start, filters.end, limit]);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -212,7 +228,7 @@ export default function Transactions() {
   }, [params]);
 
   useEffect(() => { load(); }, [load, version]);
-  useEffect(() => { setSelected(new Set()); setLimit(PAGE); }, [filters.q, filters.category_id, filters.account_id, filters.payee, filters.direction, filters.start, filters.end]);
+  useEffect(() => { setSelected(new Set()); setLimit(PAGE); }, [filters.q, filters.category_id, filters.account_id, filters.payee, filters.tag_id, filters.direction, filters.start, filters.end]);
 
   const replaceRow = useCallback((row) => {
     setData((d) => ({ ...d, items: d.items.map((x) => (x.id === row.id ? { ...x, ...row } : x)) }));
@@ -281,6 +297,8 @@ export default function Transactions() {
             <option value="none">Uncategorized</option>
             <CategoryOptions />
           </select>
+          <TagSelect value={filters.tag_id} onChange={(v) => setFilters({ tag_id: v })} placeholder="All tags" includeArchived
+            extra={<option value="none">Untagged</option>} aria-label="Tag" />
           <div className="seg">
             {[['', 'All'], ['out', 'Money out'], ['in', 'Money in']].map(([k, l]) => (
               <button key={k} className={filters.direction === k ? 'on' : ''} onClick={() => setFilters({ direction: k })}>{l}</button>
@@ -300,6 +318,10 @@ export default function Transactions() {
         <div className="banner info" style={{ position: 'sticky', top: 8, zIndex: 5 }}>
           <b>{selected.size} selected</b>
           <CategorySelect value={null} placeholder="Set category…" allowAuto onChange={(v) => v !== null && bulk({ category_id: v }, v === 'auto' ? 'Rules re-applied.' : 'Category updated.')} />
+          <TagSelect className="sm" value="" placeholder="Add tag…" allowNew aria-label="Add a tag to the selected transactions"
+            onChange={(v) => v && bulk({ add_tag_ids: [v] }, 'Tag added.')} />
+          <TagSelect className="sm" value="" placeholder="Remove tag…" includeArchived aria-label="Remove a tag from the selected transactions"
+            onChange={(v) => v && bulk({ remove_tag_ids: [v] }, 'Tag removed.')} />
           <button className="sm" onClick={() => bulk({ excluded: true }, 'Excluded from reports.')}>Exclude</button>
           <button className="sm" onClick={() => bulk({ excluded: false }, 'Included in reports.')}>Include</button>
           <button className="sm danger" onClick={() => window.confirm(`Delete ${selected.size} transactions?`) && bulk({ delete: true }, 'Deleted.')}>Delete</button>
@@ -338,7 +360,7 @@ export default function Transactions() {
                 {data.items.map((x) => (
                   <TxnRows key={x.id} x={x} t={t} selected={selected.has(x.id)} onToggle={() => toggle(x.id)}
                     onCategory={(v) => edit(x, { category_id: v })} onOpen={() => setDetail(x)} onSplit={() => setSplitting(x)}
-                    onExclude={() => edit(x, { excluded: !x.excluded })} />
+                    onExclude={() => edit(x, { excluded: !x.excluded })} onTag={(id) => setFilters({ tag_id: id })} />
                 ))}
               </tbody>
             </table>
@@ -367,7 +389,7 @@ function CategoryOptions() {
   ));
 }
 
-function TxnRows({ x, t, selected, onToggle, onCategory, onOpen, onSplit, onExclude }) {
+function TxnRows({ x, t, selected, onToggle, onCategory, onOpen, onSplit, onExclude, onTag }) {
   const showRaw = x.imported_payee && x.imported_payee.toLowerCase() !== (x.payee || '').toLowerCase();
   return (
     <>
@@ -381,6 +403,11 @@ function TxnRows({ x, t, selected, onToggle, onCategory, onOpen, onSplit, onExcl
             {x.excluded ? <span className="badge" style={{ marginLeft: 6 }}>Excluded</span> : null}
           </div>
           {(showRaw || x.notes) && <div className="small muted truncate" title={x.imported_payee}>{x.notes ? `📝 ${x.notes}` : x.imported_payee}</div>}
+          {x.tags?.length > 0 && (
+            <div className="tag-list">
+              {x.tags.map((g) => <TagChip key={g.id} tag={g} onClick={() => onTag(g.id)} title={`Show everything tagged ${g.name}`} />)}
+            </div>
+          )}
         </td>
         <td>
           {x.is_split_parent ? (
@@ -405,7 +432,10 @@ function TxnRows({ x, t, selected, onToggle, onCategory, onOpen, onSplit, onExcl
         <tr key={s.id} className="child">
           <td />
           <td />
-          <td className="secondary small" style={{ paddingLeft: 22 }}>↳ {s.notes || 'Part'}</td>
+          <td className="secondary small" style={{ paddingLeft: 22 }}>
+            ↳ {s.notes || 'Part'}
+            {s.tags?.length > 0 && <span className="tag-list" style={{ marginLeft: 6 }}>{s.tags.map((g) => <TagChip key={g.id} tag={g} />)}</span>}
+          </td>
           <td><span className="row small"><i className="dot" style={{ background: t.series(s.category_color) }} />{s.category_name || 'Uncategorized'}</span></td>
           <td />
           <td className="amount small">{money(s.amount)}</td>

@@ -7,6 +7,7 @@ from routes.util import bad_request
 from services.learn import learn_category, learn_rename
 from services.pipeline import recategorize_all
 from services.rules import load_rules, rank_rules, rule_matches, validate_rule
+from services.tags import existing_ids
 
 bp = Blueprint("rules", __name__)
 

@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { useAppData } from '../appdata';
 import Icon from '../components/icons';
+import { TagChip, TagSelect } from '../components/Tags';
 import { CategorySelect, Empty, ErrorBox, Loading, Modal, PageHead } from '../components/ui';
 import { dateLabel, money } from '../format';
 import { useApi, useDebounced } from '../hooks';
@@ -37,6 +38,7 @@ function describeValue(c, accounts) {
 }
 
 function RuleSentence({ rule, accounts, categoriesById, t }) {
+  const { tagsById } = useAppData();
   return (
     <div className="rule-text">
       <span className="muted">If </span>
@@ -187,7 +189,7 @@ export function RuleEditor({ rule, onClose, onSaved }) {
             <option value="post">last (post), always wins</option>
           </select>
         </label>
-        <span className="muted">Categories you set by hand on a transaction are never overwritten by rules.</span>
+        <span className="muted">Categories and tags you set by hand on a transaction are never overwritten by rules.</span>
       </div>
       <div className="card" style={{ background: 'var(--surface-2)', boxShadow: 'none' }}>
         <div className="card-head" style={{ marginBottom: 6 }}>
@@ -218,7 +220,7 @@ export function RuleEditor({ rule, onClose, onSaved }) {
 }
 
 export default function Rules() {
-  const { accounts, categoriesById, version, dataChanged, pushToast } = useAppData();
+  const { accounts, categoriesById, tagsById, version, dataChanged, pushToast } = useAppData();
   const t = useTheme();
   const { data, error, reload } = useApi('/api/rules', null, [version]);
   const [editing, setEditing] = useState(null);
@@ -242,8 +244,8 @@ export default function Rules() {
     const needle = q.toLowerCase();
     return data.filter((r) => (view === 'all' ? true : view === 'mine' ? r.origin !== 'builtin' : r.origin === 'builtin'))
       .filter((r) => !needle || JSON.stringify(r.conditions).toLowerCase().includes(needle) ||
-        r.actions.some((a) => String(a.field === 'category' ? categoriesById[a.value]?.name : a.value).toLowerCase().includes(needle)));
-  }, [data, q, view, categoriesById]);
+        r.actions.some((a) => String(a.field === 'category' ? categoriesById[a.value]?.name : a.field === 'tag' ? tagsById[a.value]?.name : a.value).toLowerCase().includes(needle)));
+  }, [data, q, view, categoriesById, tagsById]);
 
   const toggle = async (r) => {
     const res = await api.patch(`/api/rules/${r.id}`, { enabled: !r.enabled });

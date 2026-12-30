@@ -10,7 +10,7 @@ from flask_cors import CORS
 import config
 import security
 from db import close_db, connect, init_db
-from routes import accounts, categories, data_health, imports, investments, people, plaid, reports, retirement, rules, transactions
+from routes import accounts, categories, data_health, imports, investments, people, plaid, reports, retirement, rules, tags, transactions
 from routes.util import bad_request
 from services import auto_sync
 
@@ -31,7 +31,7 @@ def create_app():
     for p in config.DB_PATH.parent.glob("*.db*"):
         os.chmod(p, 0o600)
 
-    for module in (transactions, categories, rules, accounts, data_health, imports, investments, people, plaid, reports, retirement):
+    for module in (transactions, categories, rules, accounts, data_health, imports, investments, people, plaid, reports, retirement, tags):
         app.register_blueprint(module.bp)
     app.teardown_appcontext(close_db)
 

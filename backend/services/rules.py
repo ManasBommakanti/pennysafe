@@ -131,7 +131,8 @@ def rule_matches(rule, txn):
 def apply_rules(txn, ranked_rules):
     """Mutate txn (a dict) in place by running every matching rule.
 
-    Respects txn['category_locked'] and txn['payee_locked'].
+    Respects txn['category_locked'], txn['payee_locked'] and txn['tags_locked'].
+    Tags from matching rules are collected in txn['tag_ids'] (a set).
     Returns the list of rule ids that matched.
     """
     matched = []

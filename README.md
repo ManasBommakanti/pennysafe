@@ -7,7 +7,7 @@ Your data stays on your machine. The only outside service it talks to is Plaid, 
 ## What it does
 
 - **Dashboard.** Spending, income, savings and net worth for any period, with a running spending chart against the previous period, plain-language highlights, top and most-frequent merchants, upcoming bills, and 12-month trends, including a monthly savings rate that counts 401(k) payroll contributions. In **Monthly spending by group**, click a group in the legend to hide it; the bars rescale to the rest, and the chart remembers your choice.
-- **Transactions.** Search, filter and bulk-edit. Change a category and the app offers to remember it as a rule for that payee. You can also rename messy payees, split one purchase across categories, and exclude rows from reports.
+- **Transactions.** Search, filter and bulk-edit. Change a category and the app offers to remember it as a rule for that payee. You can also rename messy payees, split one purchase across categories, tag transactions (one at a time or many at once), filter by tag, and exclude rows from reports.
 - **Spending.** Breakdown by category and group against the previous period, with a 12-month trend and the merchants behind each category. **Monthly spending stats** show your average, median, highest and lowest month over the last 6, 12 or 24 full months; leave out categories (rent, say) to see what the rest averages.
 - **Income.** The same view for money coming in: income by category against the previous period, who paid you, a 12-month trend per source, and monthly income stats (average, median, highest and lowest month) with the same category filter.
 - **Merchants.** Where you spend most often and most money: visits, visits per month, average purchase and total.

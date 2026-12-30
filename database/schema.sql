@@ -77,6 +77,23 @@ CREATE INDEX idx_tx_date ON transactions(date);
 CREATE INDEX idx_tx_category ON transactions(category_id);
 CREATE INDEX idx_tx_payee ON transactions(payee);
 
+-- Tags: labels that cut across categories, such as a trip, a move or a project.
+-- A transaction can have any number of tags. Tagging a split purchase tags all its parts in reports.
+CREATE TABLE tags (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    name       TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    color      TEXT,
+    archived   INTEGER NOT NULL DEFAULT 0,   -- 1 = done (a past trip): kept, but left out of pickers
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE transaction_tags (
+    transaction_id INTEGER NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+    tag_id         INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+    PRIMARY KEY (transaction_id, tag_id)
+);
+CREATE INDEX idx_txtags_tag ON transaction_tags(tag_id);
+
 -- Rules follow Actual Budget's model: all conditions must match, then every action runs.
 -- Rules run in stage order (pre, default, post); inside a stage, broad rules run first
 -- so more specific rules win.

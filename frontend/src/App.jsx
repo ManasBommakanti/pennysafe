@@ -15,6 +15,7 @@ import Recurring from './pages/Recurring';
 import Retirement from './pages/Retirement';
 import Rules from './pages/Rules';
 import Spending, { Income } from './pages/Spending';
+import Tags from './pages/Tags';
 import Transactions from './pages/Transactions';
 import { setThemePreference } from './theme';
 
@@ -31,6 +32,7 @@ const NAV = [
     { to: '/investments', label: 'Investments', icon: 'trend' },
     { to: '/merchants', label: 'Merchants', icon: 'store' },
     { to: '/people', label: 'People', icon: 'people' },
+    { to: '/tags', label: 'Tags', icon: 'bookmark' },
   ] },
   { label: 'Planning', items: [
     { to: '/budgets', label: 'Budgets', icon: 'target' },
@@ -97,6 +99,7 @@ export default function App() {
           <Route path="/income" element={<Income />} />
           <Route path="/merchants" element={<Merchants />} />
           <Route path="/people" element={<People />} />
+          <Route path="/tags" element={<Tags />} />
           <Route path="/budgets" element={<Budgets />} />
           <Route path="/investments" element={<Investments />} />
           <Route path="/retirement" element={<Retirement />} />

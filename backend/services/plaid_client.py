@@ -13,6 +13,7 @@ import requests
 import config
 from services.ingest import insert_rows, record_balance
 from services.pipeline import recategorize_all
+from services.tags import carry_over as carry_over_tags
 
 HOSTS = {
     "sandbox": "https://sandbox.plaid.com",
@@ -324,6 +325,10 @@ def sync_transactions(conn, item):
                      prev["payee_locked"], prev["payee"], prev["payee_locked"], prev["notes"], prev["excluded"],
                      acct_id, t["transaction_id"]),
                 )
+                posted = conn.execute("SELECT id FROM transactions WHERE account_id=? AND external_id=?",
+                                      (acct_id, t["transaction_id"])).fetchone()
+                if posted:
+                    carry_over_tags(conn, prev["id"], posted["id"])
                 conn.execute("DELETE FROM transactions WHERE id=?", (prev["id"],))
 
         for t in data.get("modified", []):

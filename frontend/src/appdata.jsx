@@ -7,13 +7,15 @@ let toastId = 0;
 export function AppDataProvider({ children }) {
   const [categories, setCategories] = useState([]);
   const [accounts, setAccounts] = useState([]);
+  const [tags, setTags] = useState([]);
   const [meta, setMeta] = useState(null);
   const [toasts, setToasts] = useState([]);
   const [version, setVersion] = useState(0); // bump to make pages refetch after data changes
 
   const reloadMeta = useCallback(async () => {
-    const [c, a, m] = await Promise.all([api.get('/api/categories'), api.get('/api/accounts'), api.get('/api/meta')]);
+    const [c, a, m, g] = await Promise.all([api.get('/api/categories'), api.get('/api/accounts'), api.get('/api/meta'), api.get('/api/tags')]);
     setCategories(c);
+    setTags(g);
     setAccounts(a);
     setMeta(m);
   }, []);
@@ -41,8 +43,9 @@ export function AppDataProvider({ children }) {
 
   const value = useMemo(() => {
     const byId = Object.fromEntries(categories.map((c) => [c.id, c]));
-    return { categories, categoriesById: byId, accounts, meta, reloadMeta, toasts, pushToast, dismiss, version, dataChanged };
-  }, [categories, accounts, meta, reloadMeta, toasts, pushToast, dismiss, version, dataChanged]);
+    const tagsById = Object.fromEntries(tags.map((g) => [g.id, g]));
+    return { categories, categoriesById: byId, tags, tagsById, accounts, meta, reloadMeta, toasts, pushToast, dismiss, version, dataChanged };
+  }, [categories, tags, accounts, meta, reloadMeta, toasts, pushToast, dismiss, version, dataChanged]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
