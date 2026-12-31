@@ -12,7 +12,7 @@ async function request(method, path, body, { form } = {}) {
   try {
     res = await fetch(path, opts);
   } catch {
-    throw new Error('Cannot reach the API. Is the backend running on port 5000?');
+    throw new Error('Cannot reach the API. Is the backend running on port 5055?');
   }
   const text = await res.text();
   let data = null;

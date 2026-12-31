@@ -1,6 +1,6 @@
 """Pennysafe API (Flask + SQLite).
 
-Run:  python app.py          (serves on http://127.0.0.1:5000)
+Run:  python app.py          (serves on http://127.0.0.1:5055)
 """
 import os
 
@@ -53,5 +53,5 @@ app = create_app()
 if __name__ == "__main__":
     # Bound to localhost only: this server holds your bank data and has no login.
     # The debugger can run code from the browser, so it's opt-in: FLASK_DEBUG=1 python app.py
-    app.run(host=os.environ.get("HOST", "127.0.0.1"), port=int(os.environ.get("PORT", 5000)),
+    app.run(host=os.environ.get("HOST", "127.0.0.1"), port=int(os.environ.get("PORT", 5055)),
             debug=os.environ.get("FLASK_DEBUG") == "1")

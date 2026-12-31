@@ -18,7 +18,7 @@ Pennysafe runs from its source code, so you'll use a terminal. There are two way
 | Tool | Version | Needed for |
 |---|---|---|
 | [Git](https://git-scm.com/) | Any recent version | Both |
-| [Python](https://www.python.org/downloads/) | 3.11, 3.12 or 3.13. **Not 3.14 or newer yet** | Without Docker |
+| [Python](https://www.python.org/downloads/) | 3.11 or newer | Without Docker |
 | [Node.js](https://nodejs.org/) | 22 or newer (20 also works, 21 isn't supported) | Without Docker |
 | [Docker Desktop](https://www.docker.com/products/docker-desktop/), or another setup with Compose 2.24 or newer | Any recent version | With Docker |
 
@@ -74,6 +74,14 @@ docker compose up --build
 
 The first build takes a few minutes. See [More about Docker](#more-about-docker) for how it stores data.
 
+**On a Mac, you can start it with a click instead.** Run this once in the `pennysafe` folder:
+
+```bash
+mac/install-app.sh
+```
+
+It adds two apps to the Applications folder inside your home folder. **Pennysafe** starts Docker and the app and opens it in your browser, and **Stop Pennysafe** stops it. You can drag them to your Dock. If you move the project folder, run the command again. There's no Windows version yet.
+
 ### 4. Open it
 
 Go to <http://127.0.0.1:5173> in your browser. You should see an empty dashboard. Next, [bring in your data](#bringing-in-your-data), or [try it with fake data first](#try-it-with-fake-data-first).
@@ -82,7 +90,7 @@ You don't need any settings or keys to import files from your bank. You only nee
 
 ### Stopping, restarting and updating
 
-- **Stop:** press Ctrl+C in each terminal.
+- **Stop:** press Ctrl+C in each terminal, or open **Stop Pennysafe** if you use the Mac app.
 - **Start again:** repeat step 3, skipping the lines marked "first time".
 - **Update:** stop the app, run `git pull` in the `pennysafe` folder, then repeat step 3 with the install lines.
 
@@ -92,8 +100,7 @@ You don't need any settings or keys to import files from your bank. You only nee
 
 | Problem | What to do |
 |---|---|
-| Port 5000 is already in use | On a Mac this is usually AirPlay Receiver. Turn it off in **System Settings → General → AirDrop & Handoff**, or [use another port](#using-another-port) |
-| Installing `regex` fails | Your Python is probably 3.14 or newer. Install 3.13, delete `backend/venv` and set up the backend again |
+| Port 5055 is already in use | Another program has it. Close that program, or [use another port](#using-another-port) |
 | `npm` warns about an unsupported engine | You probably have Node 21. Install 22 or newer |
 | The page says it can't reach the API | The backend isn't running. Check terminal 1 for an error |
 | `docker compose` can't connect | Start Docker Desktop and wait until it says it's running |
@@ -105,11 +112,11 @@ The app is developed and tested on macOS. The Windows steps haven't been tested 
 This works without Docker. Both parts need to know the new port:
 
 ```bash
-PORT=5001 python app.py                          # terminal 1
-API_URL=http://127.0.0.1:5001 npm run dev        # terminal 2
+PORT=5056 python app.py                          # terminal 1
+API_URL=http://127.0.0.1:5056 npm run dev        # terminal 2
 ```
 
-In PowerShell, set it first: `$env:PORT = "5001"` in terminal 1, and `$env:API_URL = "http://127.0.0.1:5001"` in terminal 2. Then run the usual commands.
+In PowerShell, set it first: `$env:PORT = "5056"` in terminal 1, and `$env:API_URL = "http://127.0.0.1:5056"` in terminal 2. Then run the usual commands.
 
 ### More about Docker
 
@@ -122,7 +129,7 @@ There are two Compose files, so fake data and real data can't get mixed up:
 
 This needs Docker Compose v2.24 or newer, for example Docker Desktop, or `brew install colima docker-compose && colima start`. Open <http://127.0.0.1:5173>.
 
-The sandbox file never mounts `./database` or your Plaid token key, so it can't read or change your real data. The real stack always uses Plaid production and refuses to start without its database folder mounted. Both use ports 5000 and 5173, so stop one (`docker compose down`, or add `-f docker-compose.sandbox.yml`) before starting the other.
+The sandbox file never mounts `./database` or your Plaid token key, so it can't read or change your real data. The real stack always uses Plaid production and refuses to start without its database folder mounted. Both use ports 5055 and 5173, so stop one (`docker compose down`, or add `-f docker-compose.sandbox.yml`) before starting the other.
 
 ### Try it with fake data first
 
@@ -291,6 +298,7 @@ backend/
   tests/                  pytest suite
 database/schema.sql       SQLite schema, version 1 (your database files are git-ignored)
 database/migrations/      schema changes since then (V002 and up), applied in order at startup
+mac/                      makes the Mac app that starts the Docker version
 frontend/                 React 18, Vite and Recharts
   src/retirement.js       Coast FIRE math (tested with `npm test`)
 ```
