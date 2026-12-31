@@ -28,14 +28,14 @@ def test_cors_only_allows_the_frontend(client):
 
 
 def test_backend_host_refused_outside_docker(client):
-    assert client.get("/api/health", headers={"Host": "backend:5000"}).status_code == 403
-    assert client.get("/api/health", headers={"Host": "localhost:5000"}).status_code == 200
+    assert client.get("/api/health", headers={"Host": "backend:5055"}).status_code == 403
+    assert client.get("/api/health", headers={"Host": "localhost:5055"}).status_code == 200
 
 
 def test_other_computers_are_refused_even_with_a_faked_host(client):
     """Someone on your network can send "Host: localhost", so the connection's own address is checked too."""
     lan = {"REMOTE_ADDR": "192.168.1.50"}
-    assert client.get("/api/transactions", headers={"Host": "localhost:5000"}, environ_base=lan).status_code == 403
+    assert client.get("/api/transactions", headers={"Host": "localhost:5055"}, environ_base=lan).status_code == 403
     assert client.get("/api/health", environ_base={"REMOTE_ADDR": "::1"}).status_code == 200
     assert client.get("/api/health").status_code == 200  # the test client connects from 127.0.0.1
 

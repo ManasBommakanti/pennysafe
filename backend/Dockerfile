@@ -11,5 +11,5 @@ COPY backend/ .
 RUN chmod +x docker-entrypoint.sh
 
 ENV HOST=0.0.0.0 FINANCE_IN_DOCKER=1
-EXPOSE 5000
+EXPOSE 5055
 ENTRYPOINT ["./docker-entrypoint.sh"]

@@ -9,7 +9,7 @@ services:
       context: .
       dockerfile: backend/Dockerfile
     ports:
-      - "127.0.0.1:5000:5000"   # localhost only: this API has no login
+      - "127.0.0.1:5055:5055"   # localhost only: this API has no login
     env_file:
       - path: .env.prod
         required: false         # without Plaid keys the app still works with file imports
@@ -28,7 +28,7 @@ services:
     ports:
       - "127.0.0.1:5173:5173"
     environment:
-      API_URL: http://backend:5000
+      API_URL: http://backend:5055
     volumes:
       - ./frontend:/app
       - /app/node_modules

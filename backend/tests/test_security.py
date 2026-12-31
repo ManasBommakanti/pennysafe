@@ -7,9 +7,9 @@ import security
 
 
 def test_rejects_non_local_host(client):
-    assert client.get("/api/health", headers={"Host": "evil.example:5000"}).status_code == 403
+    assert client.get("/api/health", headers={"Host": "evil.example:5055"}).status_code == 403
     assert client.get("/api/health", headers={"Host": "localhost:5173"}).status_code == 200
-    assert client.get("/api/health", headers={"Host": "backend:5000"}).status_code == 403  # allowed only in Docker
+    assert client.get("/api/health", headers={"Host": "backend:5055"}).status_code == 403  # allowed only in Docker
 
 
 def test_writes_need_the_app_header(client):

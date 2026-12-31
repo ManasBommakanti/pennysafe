@@ -34,4 +34,4 @@ case "$MODE" in
     exit 1
     ;;
 esac
-exec gunicorn --workers 1 --threads 4 --bind 0.0.0.0:5000 app:app
+exec gunicorn --workers 1 --threads 4 --bind 0.0.0.0:5055 app:app
