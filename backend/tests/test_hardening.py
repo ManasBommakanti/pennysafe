@@ -2,6 +2,7 @@
 import time
 
 from services.importers import parse_file
+from services.normalize import _orig_co_name, _peer_payment, clean_payee
 from services.rules import rule_matches, validate_rule
 
 
@@ -54,6 +55,25 @@ def test_ofx_balance_search_stays_fast_on_huge_files():
     start = time.monotonic()
     parse_file("big.ofx", data)
     assert time.monotonic() - start < 3
+
+
+def test_payee_cleanup_stays_fast_on_crafted_descriptions():
+    crafted = ["ORIG CO NAME:A" * 20_000, "ZELLE TO A 9" + "0" * 200_000 + "!", "ZELLE TO " + "A " * 100_000 + "!", "A-" * 100_000]
+    start = time.monotonic()
+    for text in crafted:
+        clean_payee(text)
+        # The two helpers must be fast by themselves, not only because clean_payee caps the length.
+        _orig_co_name(text)
+        _peer_payment(text)
+    assert time.monotonic() - start < 2
+
+
+def test_payee_cleanup_reads_transfers_and_people():
+    assert clean_payee("ORIG CO NAME:EXAMPLE PAYROLL ORIG ID:123 DESC DATE:0101") == "Example Payroll"
+    assert clean_payee("ORIG CO NAME:EXAMPLE PAYROLL   CO ENTRY DESCR:PAY") == "Example Payroll"
+    assert clean_payee("Zelle payment to Jane Doe JPM99abc123") == "Zelle to Jane Doe"
+    assert clean_payee("ZELLE FROM MARY-ANN O'NEIL") == clean_payee("ZELLE PAYMENT FROM MARY-ANN O'NEIL 12345678")
+    assert clean_payee("VENMO TO J. DOE") == "Venmo to J. Doe"
 
 
 def test_bad_numbers_are_a_400(client):

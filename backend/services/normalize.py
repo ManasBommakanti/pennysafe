@@ -141,10 +141,33 @@ _KEEP_UPPER = {"ATM", "CVS", "USA", "US", "BP", "AMC", "IKEA", "HBO", "LLC", "NY
 _SMALL = {"of", "and", "the", "to", "for", "at", "in", "on", "a"}
 
 
+# Bank descriptions run to a couple hundred characters. The cap keeps a crafted file from making the patterns below slow.
+MAX_DESCRIPTION = 1000
+_ACH_NEXT_FIELD = re.compile(r"\s(?:ORIG ID|DESC DATE|CO ENTRY)")
+_PEER = re.compile(r"(ZELLE|VENMO) (?:PAYMENT )?(TO|FROM) (.+)")
+_REFERENCE = re.compile(r"[A-Z0-9]+")
+_PERSON = re.compile(r"[A-Z .'-]+")
+
+
 def _orig_co_name(text: str):
     """Chase ACH rows: 'ORIG CO NAME:GS BANK USA ORIG ID:... CO ENTRY DESCR:TRANSFER ...'."""
-    m = re.search(r"ORIG CO NAME:(.+?)\s+(ORIG ID|DESC DATE|CO ENTRY)", text)
-    return m.group(1).strip() if m else None
+    _, found, rest = text.partition("ORIG CO NAME:")
+    m = _ACH_NEXT_FIELD.search(rest, 1) if found else None
+    return rest[:m.start()].strip() if m else None
+
+
+def _peer_payment(text: str):
+    """'ZELLE PAYMENT TO JANE DOE JPM99ABC' -> 'Zelle to Jane Doe'. None if it isn't a payment to a person."""
+    m = _PEER.match(text)
+    if not m:
+        return None
+    service, direction, name = m.groups()
+    before, _, last = name.rpartition(" ")
+    if before and _REFERENCE.fullmatch(last) and re.search(r"\d", last):
+        name = before
+    if not _PERSON.fullmatch(name):
+        return None
+    return f"{service.title()} {direction.lower()} {_title(name.strip())}"
 
 
 def _title(text: str) -> str:
@@ -165,16 +188,16 @@ def _title(text: str) -> str:
 def clean_payee(raw: str) -> str:
     if not raw:
         return ""
-    text = " ".join(raw.upper().split())
+    text = " ".join(raw[:MAX_DESCRIPTION].upper().split())
 
     ach = _orig_co_name(text)
     if ach:
         text = ach
 
     # Zelle / peer payments: keep who it was with.
-    m = re.match(r"(ZELLE|VENMO)\s+(PAYMENT\s+)?(TO|FROM)\s+([A-Z .'-]+?)(\s+[A-Z0-9]*\d[A-Z0-9]*)?$", text)
-    if m:
-        return f"{m.group(1).title()} {m.group(3).lower()} {_title(m.group(4).strip())}"
+    peer = _peer_payment(text)
+    if peer:
+        return peer
 
     for rx, name in _BRANDS:
         if rx.search(text):
