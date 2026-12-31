@@ -1,0 +1,46 @@
+name: Release
+
+# Publishes a release each time a pull request is merged into main.
+# The patch version goes up by default (v1.0.0 -> v1.0.1). A label on the pull request changes that:
+#   minor       new feature       v1.0.1 -> v1.1.0
+#   major       breaking change   v1.1.0 -> v2.0.0
+#   no-release  don't publish a release
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release   # one at a time, so two merges can't pick the same version
+
+jobs:
+  release:
+    name: Publish release
+    if: github.event.pull_request.merged && !contains(github.event.pull_request.labels.*.name, 'no-release')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tag the next version and publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT: ${{ github.event.pull_request.merge_commit_sha }}
+          MAJOR: ${{ contains(github.event.pull_request.labels.*.name, 'major') }}
+          MINOR: ${{ contains(github.event.pull_request.labels.*.name, 'minor') }}
+        run: |
+          set -euo pipefail
+          tags=$(gh release list --exclude-drafts --limit 1000 --json tagName --jq '.[].tagName')
+          latest=$(grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' <<< "$tags" | sort -V | tail -n 1 || true)
+          IFS=. read -r major minor patch <<< "${latest#v}"
+          major=${major:-0} minor=${minor:-0} patch=${patch:-0}
+          if [ "$MAJOR" = true ]; then
+            next="v$((major + 1)).0.0"
+          elif [ "$MINOR" = true ]; then
+            next="v$major.$((minor + 1)).0"
+          else
+            next="v$major.$minor.$((patch + 1))"
+          fi
+          echo "${latest:-no release yet} -> $next"
+          gh release create "$next" --target "$COMMIT" --title "$next" --generate-notes ${latest:+--notes-start-tag "$latest"}
