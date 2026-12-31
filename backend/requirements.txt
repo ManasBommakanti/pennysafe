@@ -5,4 +5,4 @@ python-dotenv==1.2.2
 gunicorn==23.0.0
 cryptography==50.0.0
 tzdata==2025.2  # timezone data for the sync schedule (Docker's slim image has none)
-regex==2024.11.6  # rule patterns with a match timeout
+regex==2026.12.32  # rule patterns with a match timeout
