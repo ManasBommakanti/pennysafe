@@ -4,61 +4,114 @@ Pennysafe is a private budgeting and investing dashboard that runs entirely on y
 
 Your data stays on your machine. The only outside service it talks to is Plaid, and only if you choose to connect your banks through it. Without Plaid, everything works from files you download from your banks.
 
-## What it does
+New here? Follow [First-time setup](#first-time-setup). To see everything the app can do, go to [What it does](#what-it-does).
 
-- **Dashboard.** Spending, income, savings and net worth for any period, with a running spending chart against the previous period, plain-language highlights, top and most-frequent merchants, upcoming bills, and 12-month trends, including a monthly savings rate that counts 401(k) payroll contributions. In **Monthly spending by group**, click a group in the legend to hide it; the bars rescale to the rest, and the chart remembers your choice.
-- **Transactions.** Search, filter and bulk-edit. Change a category and the app offers to remember it as a rule for that payee. You can also rename messy payees, split one purchase across categories, tag transactions (one at a time or many at once), filter by tag, and exclude rows from reports.
-- **Spending.** Breakdown by category and group against the previous period, with a 12-month trend and the merchants behind each category. **Monthly spending stats** show your average, median, highest and lowest month over the last 6, 12 or 24 full months; leave out categories (rent, say) to see what the rest averages.
-- **Income.** The same view for money coming in: income by category against the previous period, who paid you, a 12-month trend per source, and monthly income stats (average, median, highest and lowest month) with the same category filter.
-- **Merchants.** Where you spend most often and most money: visits, visits per month, average purchase and total.
-- **People.** Zelle, Venmo, Apple Cash and Cash App payments grouped by person. Decide what money to and from each person means; for example, a roommate's share of rent can lower your rent spending instead of counting as income. **Stats** show money sent or received per month, the biggest month and the largest payments, overall and per person, with the same category filter.
-- **Tags.** Labels that cut across categories, such as a trip, a move or a project. Each tag shows what it cost in total: spending after refunds, money paid back to you, the net cost, and a breakdown by category, by month and by payee. Tag transactions by hand or with a rule; tags you set by hand stay put when rules run. Archive a tag when it's over to keep its history but drop it from the pickers.
-- **Budgets.** Monthly targets per category, with a "where you should be today" pace marker and one-click budgets from your 3- or 6-month averages.
-- **Investments.** Brokerage, IRA and 401(k) accounts together, or one at a time with the account filter: portfolio value, unrealized gains, dividends, allocation by fund (one circle per fund, sized by value, each fund in its own color), holdings combined across accounts with cost basis, and IRA and 401(k) contributions against the year's IRS limits.
-- **Coast FIRE.** How much you need invested today to stop saving for retirement and let growth finish the job. Every investment account counts by default, brokerage included; cash is left out as your emergency fund unless you tick it. Balances are split by tax treatment, with this year's contributions against the IRS limits. The calculator works in today's dollars with the real return (after fees and inflation) and shows your coast number, your FIRE number at retirement, and the age you can stop saving at your monthly contributions. The FIRE number takes off Social Security from your claiming age (62 to 70), adds a bridge for the years before it starts, takes off any pension, and covers tax on pre-tax money. It also knows when each account can be reached without the 10% penalty: brokerage and cash any time, IRAs and 401(k)s at 59½ (55 for a 401(k) with the Rule of 55), HSAs at 65. If you retire earlier than that, you only coast once the accounts already open can pay for every year until the rest open, and you set how much of your saving goes into retirement accounts. It also shows what stopping today would leave you with, the coast number at each age, what changes if returns are a point higher or lower, and the monthly savings needed to coast within 5 or 10 years. Inputs start from your accounts and last 12 months of spending, and are saved as you change them.
-- **Recurring.** Subscriptions, bills and paychecks detected from regular, similar-sized payments, with yearly cost and next expected date. The **Calendar** view lays them out by day (paid, expected or late) with a balance line from today forward for the accounts you pick; the line counts bills and paychecks only, not card payments or everyday spending.
-- **Rules.** A rules engine you can see and edit, with a live preview of the transactions each rule matches. Rules can match on a date or date range (say, the days of a trip), add tags, and split a transaction across categories by percent or fixed amount, with one part taking the rest (say, 70% of every warehouse-club run to Groceries and the rest to Home). Splits you make or remove by hand stay as they are. Tick several rules to delete them at once.
-- **Categories.** Rename, regroup or merge categories. Groups drive the dashboard's group chart and colors.
-- **Accounts & Import.** Import bank files, connect banks through Plaid, add manual accounts, and track net worth over time. **Liquid net worth** counts only the accounts you can reach today: by default everything except retirement accounts, HSAs and CDs, and the **Liquid** checkbox on each account changes that. A **Data health** check shows each account's last activity and flags balances that don't add up to their transactions (likely missing ones), possible duplicates, and accounts that have gone quiet, with a quiet Dashboard banner only when something needs a look.
+## First-time setup
 
-## Prerequisites
+Pennysafe runs from its source code, so you'll use a terminal. There are two ways to run it:
 
-**To run the app, pick one:**
+- **[Without Docker](#option-1-without-docker):** best if you want to change the code.
+- **[With Docker](#option-2-with-docker):** fewer things to install, and one command starts everything.
 
-- **Locally:** [Python](https://www.python.org/downloads/) 3.11 or newer (with `venv` and `pip`) and [Node.js](https://nodejs.org/) 20 or newer (with `npm`).
-- **With Docker:** [Docker Desktop](https://www.docker.com/products/docker-desktop/), or another Docker setup with Compose v2.24 or newer, such as [Colima](https://github.com/abiosoft/colima).
+### 1. Install the tools
 
-**Also needed:**
+| Tool | Version | Needed for |
+|---|---|---|
+| [Git](https://git-scm.com/) | Any recent version | Both |
+| [Python](https://www.python.org/downloads/) | 3.11, 3.12 or 3.13. **Not 3.14 or newer yet** | Without Docker |
+| [Node.js](https://nodejs.org/) | 22 or newer (20 also works, 21 isn't supported) | Without Docker |
+| [Docker Desktop](https://www.docker.com/products/docker-desktop/), or another setup with Compose 2.24 or newer | Any recent version | With Docker |
 
-- [Git](https://git-scm.com/), to download the code.
-- A modern web browser.
+To see what you already have, run `git --version`, `python3 --version` (`py --version` on Windows), `node --version` or `docker compose version`.
 
-**Optional:**
-
-- A [Plaid](https://dashboard.plaid.com/signup) account on the free **Trial** plan, for automatic bank sync. The Trial plan is available to developers in the US and Canada. Without Plaid, you import files downloaded from your banks.
-- A password manager, to back up the key that protects your Plaid connections (see [Privacy and security](#privacy-and-security)).
-- Full-disk encryption (FileVault on a Mac, BitLocker on Windows, LUKS on Linux), since your financial data is stored on your computer.
-
-The app was developed and tested on macOS.
-
-## Getting started
-
-### Run it locally
+### 2. Download the code
 
 ```bash
-# Backend, in one terminal
-cd backend
-python3 -m venv venv && source venv/bin/activate
-pip install -r requirements-dev.txt
-python app.py                      # http://127.0.0.1:5000, creates database/finance.db
-
-# Frontend, in a second terminal
-cd frontend
-npm install
-npm run dev                        # open http://127.0.0.1:5173
+git clone https://github.com/ManasBommakanti/pennysafe.git
+cd pennysafe
 ```
 
-### Or run it with Docker
+### 3. Start the app
+
+#### Option 1: Without Docker
+
+The app has two parts, and each needs its own terminal. Start both in the `pennysafe` folder.
+
+**Terminal 1, the backend, on a Mac or Linux:**
+
+```bash
+cd backend
+python3 -m venv venv                       # first time only
+source venv/bin/activate
+pip install -r requirements-dev.txt        # first time, and after updates
+python app.py
+```
+
+**Terminal 1, the backend, on Windows (PowerShell):**
+
+```powershell
+cd backend
+py -m venv venv                                              # first time only
+venv\Scripts\python -m pip install -r requirements-dev.txt   # first time, and after updates
+venv\Scripts\python app.py
+```
+
+**Terminal 2, the frontend, on any system:**
+
+```bash
+cd frontend
+npm install                                # first time, and after updates
+npm run dev
+```
+
+#### Option 2: With Docker
+
+Start Docker Desktop, then run this in the `pennysafe` folder:
+
+```bash
+docker compose up --build
+```
+
+The first build takes a few minutes. See [More about Docker](#more-about-docker) for how it stores data.
+
+### 4. Open it
+
+Go to <http://127.0.0.1:5173> in your browser. You should see an empty dashboard. Next, [bring in your data](#bringing-in-your-data), or [try it with fake data first](#try-it-with-fake-data-first).
+
+You don't need any settings or keys to import files from your bank. You only need them to [connect banks through Plaid](#connecting-banks-with-plaid-optional).
+
+### Stopping, restarting and updating
+
+- **Stop:** press Ctrl+C in each terminal.
+- **Start again:** repeat step 3, skipping the lines marked "first time".
+- **Update:** stop the app, run `git pull` in the `pennysafe` folder, then repeat step 3 with the install lines.
+
+**Your data is in `database/finance.db`, inside the project folder.** Deleting the folder deletes your data, so back up that file first. If you use Plaid, back up [your key](#privacy-and-security) too.
+
+### If something goes wrong
+
+| Problem | What to do |
+|---|---|
+| Port 5000 is already in use | On a Mac this is usually AirPlay Receiver. Turn it off in **System Settings → General → AirDrop & Handoff**, or [use another port](#using-another-port) |
+| Installing `regex` fails | Your Python is probably 3.14 or newer. Install 3.13, delete `backend/venv` and set up the backend again |
+| `npm` warns about an unsupported engine | You probably have Node 21. Install 22 or newer |
+| The page says it can't reach the API | The backend isn't running. Check terminal 1 for an error |
+| `docker compose` can't connect | Start Docker Desktop and wait until it says it's running |
+
+The app is developed and tested on macOS. The Windows steps haven't been tested yet, so please [open an issue](https://github.com/ManasBommakanti/pennysafe/issues) if something doesn't work. Issues are public, so leave out anything personal.
+
+### Using another port
+
+This works without Docker. Both parts need to know the new port:
+
+```bash
+PORT=5001 python app.py                          # terminal 1
+API_URL=http://127.0.0.1:5001 npm run dev        # terminal 2
+```
+
+In PowerShell, set it first: `$env:PORT = "5001"` in terminal 1, and `$env:API_URL = "http://127.0.0.1:5001"` in terminal 2. Then run the usual commands.
+
+### More about Docker
 
 There are two Compose files, so fake data and real data can't get mixed up:
 
@@ -66,10 +119,6 @@ There are two Compose files, so fake data and real data can't get mixed up:
 |---|---|---|---|
 | `docker-compose.yml` | your real accounts | `.env.prod` | `./database/finance.db` |
 | `docker-compose.sandbox.yml` | Plaid's sandbox or demo data | `.env.local` | in memory, gone when the container stops |
-
-```bash
-docker compose up --build          # your data is kept in ./database/finance.db
-```
 
 This needs Docker Compose v2.24 or newer, for example Docker Desktop, or `brew install colima docker-compose && colima start`. Open <http://127.0.0.1:5173>.
 
@@ -81,7 +130,7 @@ The sandbox file never mounts `./database` or your Plaid token key, so it can't 
 FINANCE_MODE=demo docker compose -f docker-compose.sandbox.yml up --build   # throwaway demo data, reseeded on every start
 ```
 
-Or without Docker:
+Or without Docker, after setting up the backend and with its environment active:
 
 ```bash
 cd backend
@@ -133,7 +182,7 @@ Plaid's **Trial plan** is free and uses real bank data, for up to 10 bank logins
 
 1. Sign up at <https://dashboard.plaid.com/signup> and apply for the **Trial** plan.
 2. Copy your client ID and **production** secret from Developers → Keys into `.env.prod`.
-3. Restart the backend, then go to **Accounts & Import**:
+3. Restart the app, then go to **Accounts & Import**:
    - **Connect a bank** for checking, savings and credit cards. Many banks have you sign in on their own website.
    - **Connect investments** for brokerage and retirement accounts, so holdings and investment activity come through.
 
@@ -160,6 +209,23 @@ Plaid's sandbox has fake banks, so you can try the Plaid flow without real accou
 - **Locally:** `FINANCE_ENV_FILE=.env.local python app.py`, with `FINANCE_DB=database/sandbox.db` in `.env.local`, keeps sandbox data in its own database between runs. Sandbox tokens are encrypted with your regular key at `~/.config/personal-finance/token.key`.
 
 In the app, choose **First Platypus Bank** and sign in with `user_good` / `pass_good`. For richer test data, `python backend/scripts/make_sandbox_users.py` writes two custom test users with invented transactions and investments into `sandbox/`. Create a user in Plaid Dashboard → Sandbox → Users, paste one of the files as its configuration, then sign in to First Platypus Bank with that username and any password.
+
+## What it does
+
+- **Dashboard.** Spending, income, savings and net worth for any period, with a running spending chart against the previous period, plain-language highlights, top and most-frequent merchants, upcoming bills, and 12-month trends, including a monthly savings rate that counts 401(k) payroll contributions. In **Monthly spending by group**, click a group in the legend to hide it; the bars rescale to the rest, and the chart remembers your choice.
+- **Transactions.** Search, filter and bulk-edit. Change a category and the app offers to remember it as a rule for that payee. You can also rename messy payees, split one purchase across categories, tag transactions (one at a time or many at once), filter by tag, and exclude rows from reports.
+- **Spending.** Breakdown by category and group against the previous period, with a 12-month trend and the merchants behind each category. **Monthly spending stats** show your average, median, highest and lowest month over the last 6, 12 or 24 full months; leave out categories (rent, say) to see what the rest averages.
+- **Income.** The same view for money coming in: income by category against the previous period, who paid you, a 12-month trend per source, and monthly income stats (average, median, highest and lowest month) with the same category filter.
+- **Merchants.** Where you spend most often and most money: visits, visits per month, average purchase and total.
+- **People.** Zelle, Venmo, Apple Cash and Cash App payments grouped by person. Decide what money to and from each person means; for example, a roommate's share of rent can lower your rent spending instead of counting as income. **Stats** show money sent or received per month, the biggest month and the largest payments, overall and per person, with the same category filter.
+- **Tags.** Labels that cut across categories, such as a trip, a move or a project. Each tag shows what it cost in total: spending after refunds, money paid back to you, the net cost, and a breakdown by category, by month and by payee. Tag transactions by hand or with a rule; tags you set by hand stay put when rules run. Archive a tag when it's over to keep its history but drop it from the pickers.
+- **Budgets.** Monthly targets per category, with a "where you should be today" pace marker and one-click budgets from your 3- or 6-month averages.
+- **Investments.** Brokerage, IRA and 401(k) accounts together, or one at a time with the account filter: portfolio value, unrealized gains, dividends, allocation by fund (one circle per fund, sized by value, each fund in its own color), holdings combined across accounts with cost basis, and IRA and 401(k) contributions against the year's IRS limits.
+- **Coast FIRE.** How much you need invested today to stop saving for retirement and let growth finish the job. Every investment account counts by default, brokerage included; cash is left out as your emergency fund unless you tick it. Balances are split by tax treatment, with this year's contributions against the IRS limits. The calculator works in today's dollars with the real return (after fees and inflation) and shows your coast number, your FIRE number at retirement, and the age you can stop saving at your monthly contributions. The FIRE number takes off Social Security from your claiming age (62 to 70), adds a bridge for the years before it starts, takes off any pension, and covers tax on pre-tax money. It also knows when each account can be reached without the 10% penalty: brokerage and cash any time, IRAs and 401(k)s at 59½ (55 for a 401(k) with the Rule of 55), HSAs at 65. If you retire earlier than that, you only coast once the accounts already open can pay for every year until the rest open, and you set how much of your saving goes into retirement accounts. It also shows what stopping today would leave you with, the coast number at each age, what changes if returns are a point higher or lower, and the monthly savings needed to coast within 5 or 10 years. Inputs start from your accounts and last 12 months of spending, and are saved as you change them.
+- **Recurring.** Subscriptions, bills and paychecks detected from regular, similar-sized payments, with yearly cost and next expected date. The **Calendar** view lays them out by day (paid, expected or late) with a balance line from today forward for the accounts you pick; the line counts bills and paychecks only, not card payments or everyday spending.
+- **Rules.** A rules engine you can see and edit, with a live preview of the transactions each rule matches. Rules can match on a date or date range (say, the days of a trip), add tags, and split a transaction across categories by percent or fixed amount, with one part taking the rest (say, 70% of every warehouse-club run to Groceries and the rest to Home). Splits you make or remove by hand stay as they are. Tick several rules to delete them at once.
+- **Categories.** Rename, regroup or merge categories. Groups drive the dashboard's group chart and colors.
+- **Accounts & Import.** Import bank files, connect banks through Plaid, add manual accounts, and track net worth over time. **Liquid net worth** counts only the accounts you can reach today: by default everything except retirement accounts, HSAs and CDs, and the **Liquid** checkbox on each account changes that. A **Data health** check shows each account's last activity and flags balances that don't add up to their transactions (likely missing ones), possible duplicates, and accounts that have gone quiet, with a quiet Dashboard banner only when something needs a look.
 
 ## How categorization works
 
